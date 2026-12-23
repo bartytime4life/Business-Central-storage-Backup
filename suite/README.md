@@ -4,6 +4,23 @@
 
 The [release workflow](https://github.com/bartytime4life/Business-Central-storage-Backup/actions/workflows/windows-suite.yml) runs on Central Storage main pushes and checks all eight main branches every ten minutes. GitHub can delay scheduled runs. A manual **Run workflow** checks for changes immediately. Unchanged versions reuse the existing download. Each release includes versions.json and SHA256SUMS.txt.
 
+## Only tested versions are released
+
+A release uses the newest version of each app on main whose own GitHub tests all passed. Each app is decided separately, so one failing app does not stop updates to the others.
+
+| Newest version on main | What the release uses |
+| --- | --- |
+| All tests passed | That version |
+| Tests failed, were cancelled, or are still waiting or running | The newest earlier version that passed, or the version already released |
+| No tests ran on GitHub | The same as above, with a warning |
+
+- An app never goes back to a version older than the one already released, because its data may already have been upgraded. If a released version turns out to be broken, fix it on main.
+- A release does not wait for unfinished tests. The next check picks up the version once they pass.
+- Every workflow that runs on an app's main branch counts as a test, except wiki.yml. The newest run of each one decides.
+- Central Storage builds the release, so its own tests run first. If they fail, nothing is released.
+
+Versions on hold are listed with the reason on the workflow run's page and in the release notes. To see what a release would use now, run `python suite/publish.py --check` with Git and a signed-in GitHub CLI. It changes nothing.
+
 ## Automatic updates
 
 Run the latest installer **once on each older Windows installation**, using the account that runs the apps. It registers a limited-permission **Business Suite Updates** task. The first check runs about two minutes later. Further checks run at sign-in and every 15 minutes while signed in. PCs that were offline catch up to the newest release.
@@ -48,7 +65,7 @@ Drafts can contain private business information. Use separate Windows and browse
 
 Central writes each destination edit to a per-window file under Central Storage Backups, flushes it to disk, atomically replaces the previous draft and verifies the result. Reopening the panel restores pending choices without activating cloud destinations. Saving or reverting the choices clears the draft. The panel waits for open dialogs and backups before restarting and retries failed writes.
 
-The task reads the official GitHub release, verifies its publisher, SHA-256 asset digest and eight revisions, and requires a successful Central Storage backup before applying changes. It preserves user files and settings. An edited program file blocks that app. Interrupted writes are rolled back on the next check. Git checkouts require Git, the original HTTPS remote, a clean main branch and a fast-forward. No branch changes or forced resets are performed. A separate development checkout used by an existing monitor is left in place.
+The task reads the official GitHub release, verifies its publisher, SHA-256 asset digest and eight revisions, and requires a successful Central Storage backup before applying changes. It preserves user files and settings. An edited program file blocks that app. Interrupted writes are rolled back on the next check. Git checkouts require Git, the original HTTPS remote, a clean main branch and a fast-forward. A checkout already newer than the release is left as it is. No branch changes or forced resets are performed. A separate development checkout used by an existing monitor is left in place.
 
 Open **%LOCALAPPDATA%\Programs\Business Suite\Updates\status.txt** to see deferred apps and failures. Correct conflicts before retrying. To pause or resume updates, disable or enable **Business Suite Updates** in Task Scheduler. The daily Central Storage Backup task is separate. Keep your backups for recovery, especially before running new application code that may migrate a database.
 
