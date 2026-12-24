@@ -51,6 +51,7 @@ copies = tk.StringVar()
 settings = load(HOME / "cloud.json")
 rows = {}
 proc = None
+qwen_windows = set()
 in_dialog = False
 
 
@@ -163,7 +164,7 @@ def refresh():
     state = load(HOME / "status.json")
     current = installed_version()
     if initial_version and current and current != initial_version:
-        if not (in_dialog or proc or root.grab_current() or state.get("result") == "Running"):
+        if not (in_dialog or qwen_windows or proc or root.grab_current() or state.get("result") == "Running"):
             try:
                 restart_panel()
             except (ValueError, OSError):
@@ -243,6 +244,13 @@ def open_qwen():
     from local_qwen import ask
 
     panel = tk.Toplevel(root)
+    qwen_windows.add(panel)
+
+    def closed(event):
+        if event.widget is panel:
+            qwen_windows.discard(panel)
+
+    panel.bind("<Destroy>", closed, add="+")
     panel.title("Ask Qwen · Central Storage Backup")
     panel.geometry("570x610")
     panel.columnconfigure(0, weight=1)
