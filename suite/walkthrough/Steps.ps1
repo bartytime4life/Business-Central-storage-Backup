@@ -176,22 +176,24 @@ $file = (New-Object -ComObject Shell.Application).Namespace($folder).ParseName('
 ($file.Verbs() | Where-Object { $_.Name -replace '&' -eq 'Run with PowerShell' }).DoIt()
 Start-Sleep 30
 '@
-        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $walk\menu.ps1 `"$folder`""
+        # Its own window has to be visible, or the question from Windows is hidden too.
+        Start-Process conhost.exe "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $walk\menu.ps1 `"$folder`""
         Check 'Run with PowerShell in the right-click menu opens something' {
             Wait-For { $script:fresh = @([Desktop]::Windows().GetEnumerator() | Where-Object { $_.Key -notin $before }); $script:fresh.Count } 60 }
-        Start-Sleep 4
+        Start-Sleep 10
         Say "New windows: $($script:fresh.Value -join ' | ')"
         Save-Picture "$Step-started"
-        $warning = $script:fresh | Where-Object Value -like '*Security Warning*'
-        if ($warning) {
-            Say 'Windows asked before it ran the script.'
-            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-            $buttons = [Windows.Automation.AutomationElement]::FromHandle($warning.Key).FindAll('Descendants',
-                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button))
-            Say "Its buttons: $($buttons.Current.Name -join ', ')"
-            $yes = $buttons | Where-Object { $_.Current.Name -match '^(Open|Run)$' } | Select-Object -First 1
-            $yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-            Start-Sleep 5
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        $isButton = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+        foreach ($window in [Desktop]::Windows().Keys | Where-Object { $_ -notin $before }) {
+            $buttons = [Windows.Automation.AutomationElement]::FromHandle($window).FindAll('Descendants', $isButton)
+            $yes = $buttons | Where-Object { $_.Current.Name -match '^&?(Open|Run)$' } | Select-Object -First 1
+            if ($yes) {
+                Say "Windows asked before it ran the script: $($buttons.Current.Name -join ', ')"
+                $yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+                Start-Sleep 5
+                break
+            }
         }
     }
     $script:done = $null
