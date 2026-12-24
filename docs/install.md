@@ -20,8 +20,9 @@ You need Windows and an internet connection for the setup. Use the Windows accou
    ```
 
 3. Wait for **All suite apps are ready**.
-4. Open **Start > Business Suite** and open each app you plan to use. Each has its own first sign-in.
-5. [Check your first backup](backups.md#check-that-it-works).
+4. To let the apps work together, choose **Start > Business Suite > Connect the apps** now, before you open them. [What it does](suite.md#apps-that-share-a-folder).
+5. Open **Start > Business Suite** and open each app you plan to use. Each has its own first sign-in.
+6. [Check your first backup](backups.md#check-that-it-works).
 
 ### What it puts on the PC
 

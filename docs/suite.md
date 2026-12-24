@@ -32,7 +32,11 @@ Maintenance, Compliance & Safety, and Training keep separate records. They can s
 
 ## Apps that share a folder
 
-Demand Desk, Purchasing, Shipping and Accounting can share one folder, such as `C:\SiteData`. Each has a setting that ends in `_DATA_ROOT`, and they must all name the same folder. The [connection guide](https://github.com/bartytime4life/Sales/blob/main/docs/companions.md) sets them up in order.
+Demand Desk, Purchasing, Shipping and Accounting can share one folder, such as `C:\SiteData`. Sales, Operations and Workflow read it.
+
+**On a new PC, choose Start > Business Suite > Connect the apps** before you open the apps for the first time. It asks for a folder, the business name and the time zone, and points all seven apps at it. If an app already has records, it lists the files to move and changes nothing. [What to do next](../suite/README.md#connect-the-apps). No shortcut? Run the current installer once.
+
+To do it by hand, use the [connection guide](https://github.com/bartytime4life/Sales/blob/main/docs/companions.md). Each app has a setting that ends in `_DATA_ROOT`, and they must all name the same folder.
 
 You don't have to open them all at once. An app has no database until its first start, and until then the panel lists it under **No data in the shared folder yet**. The backup still succeeds. **Once an app's records have been backed up, they must stay there**: if they go missing, the backup fails and says so.
 
