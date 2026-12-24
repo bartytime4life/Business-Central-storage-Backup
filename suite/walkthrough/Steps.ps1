@@ -1,6 +1,7 @@
 # One step of the published guides, done by the signed-in user. Run.ps1 starts it.
 param([string]$Step, [string]$Release)
 $ErrorActionPreference = 'Stop'
+$env:PSExecutionPolicyPreference = $null  # Programs started from here must meet the PC's own script policy.
 $walk = 'C:\Walk'
 $log = "$walk\$Step.log"
 $root = "$env:LOCALAPPDATA\Programs\Business Suite"
@@ -96,6 +97,14 @@ function Show-Profile($name) {
     $list | Sort-Object -Unique | Set-Content "$walk\profile-$name.txt" -Encoding UTF8
 }
 
+function Show-Left {
+    Show-Profile 'after'
+    Say 'Left behind:'
+    Compare-Object (Get-Content "$walk\profile-before.txt") (Get-Content "$walk\profile-after.txt") |
+        Where-Object SideIndicator -eq '=>' | ForEach-Object { Say "  $($_.InputObject)" }
+}
+function Get-Python { (Get-ScheduledTask 'Central Storage Backup').Actions[0].Execute }
+
 function Invoke-Backup {
     # The button in the panel, pressed with the mouse as a person would.
     $before = (Get-Archives).Count
@@ -126,7 +135,8 @@ function Send-Setup($folder) {
     $file = "$folder\BusinessSuiteSetup.exe"
     $output = "$walk\$Step-setup.txt"
     # A real window, so that the closing question appears. Only the text goes to a file.
-    $run = Start-Process cmd.exe -ArgumentList "/c title Setup window & `"`"$file`" > `"$output`" 2>&1`"" -PassThru
+    Set-Content "$walk\setup.cmd" "@title Setup window`r`n@`"$file`" > `"$output`" 2>&1"
+    $run = Start-Process "$walk\setup.cmd" -PassThru
     $ended = Wait-For { (Get-Content $output -Raw) -match 'Press Enter to close' } 1200
     Check 'The installer finishes and waits for Enter' { $ended }
     Save-Picture "$Step-setup"
@@ -138,6 +148,7 @@ function Send-Setup($folder) {
     }
     $text = Get-Content $output -Raw
     Say $text
+    if ($text -notmatch 'are ready') { throw 'Nothing was installed.' }
     Check 'It says that all suite apps are ready' { $text -match 'All suite apps are ready|All eight apps are ready' }
 }
 
@@ -232,6 +243,65 @@ function Step-OpenEverything {
     Say-State
 }
 
+function Step-RemoveOne {
+    # "Remove only Purchasing Manager", then the installer again to bring it back.
+    $program = "$root\Purchasing Manager"
+    Invoke-Backup
+    [void](Close-Window '*Purchasing Manager')
+    Check 'Purchasing Manager is closed' { Wait-For { !(Test-Port 4320) } 20 }
+    [void](New-Item -ItemType Directory "$walk\one" -Force)
+    Copy-Item "$program\purchasing.sqlite*" "$walk\one"
+    Remove-Item "$menu\Purchasing Manager.lnk"
+    Check 'Its folder can be deleted' { Remove-Item $program -Recurse -Force; !(Test-Path $program) }
+    Start-Process (Get-Python) -ArgumentList "`"$root\Central-storage-backup\live.py`" run" -Wait -WindowStyle Hidden
+    Check 'Without telling the backup, it stops and names the app' { (Get-Status).result -match 'missing.*Purchasing' }
+    Say "apps.json: $(Get-Content "$store\apps.json" -Raw -ErrorAction SilentlyContinue)"
+    Rename-Item "$store\status.json" 'status-old.json'
+    Invoke-Backup
+    Check 'The other apps are still backed up' { (Get-Status).projects.Count -eq 9 }
+    Start-ScheduledTask -TaskName (Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -like 'Business Suite Updates*').TaskName
+    Start-Sleep 40
+    Say-State
+    Send-Setup "$env:USERPROFILE\Downloads"
+    Check 'The installer brings the app back' { (Test-Path "$program\server.mjs") -and (Test-Path "$menu\Purchasing Manager.lnk") }
+    Copy-Item "$walk\one\purchasing.sqlite*" $program
+    Open-Shortcut 'Purchasing Manager'
+    Check 'With its records it opens as before' { Wait-For { !(Invoke-RestMethod "$purchasing/api/session").setup } 60 }
+}
+
+function Step-SingleApp {
+    # "Install just this app", the sample company, and "Remove a single-app installation".
+    [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+    $ProgressPreference = 'SilentlyContinue'
+    $zip = "$env:USERPROFILE\Downloads\purchasing-manager-main.zip"
+    Invoke-WebRequest 'https://github.com/bartytime4life/purchasing-manager/archive/refs/heads/main.zip' -OutFile $zip -UseBasicParsing
+    $parent = 'C:\Purchasing Manager'
+    Expand-Archive $zip $parent
+    $folder = "$parent\purchasing-manager-main"
+    Show-Profile 'before'
+    explorer.exe "$folder\Demo.cmd"
+    Check 'The sample company opens at 127.0.0.1:4321' { Wait-For { (Invoke-RestMethod 'http://127.0.0.1:4321/api/session').tour } 180 }
+    Start-Sleep 10
+    Save-Picture 'SingleApp-sample'
+    Say-State
+    Check 'Closing its window ends it' { (Close-Window '*Demo.cmd*') -and (Wait-For { !(Test-Port 4321) } 20) }
+    explorer.exe "$folder\Install.cmd"
+    Check 'Install.cmd sets up the daily backup' { Wait-For { Get-ScheduledTask 'Central Storage Backup' -ErrorAction Stop } 400 }
+    Check 'Central Storage Backup is in the folder beside it' { Test-Path "$parent\Business-Central-storage-Backup\live.py" }
+    Save-Picture 'SingleApp-install'
+    Start-Sleep 20
+    explorer.exe "$folder\Launch.cmd"
+    Check 'Launch.cmd opens the app' { Wait-For { (Invoke-RestMethod "$purchasing/api/session").setup } 60 }
+    Check 'Starting it made a backup' { Wait-For { (Get-Archives).Count -and (Get-Status).result -eq 'Local backup verified' } 240 }
+    Check 'The records are in its folder' { Test-Path "$folder\purchasing.sqlite" }
+    Say-State
+    Check 'Closing its window ends it' { (Close-Window '*Launch.cmd*') -and (Wait-For { !(Test-Port 4320) } 20) }
+    Check 'Everything it added can be deleted' {
+        Remove-Item $folder, "$parent\Business-Central-storage-Backup", "$env:LOCALAPPDATA\CentralStorage", "$env:LOCALAPPDATA\Business Central Storage Backup" -Recurse -Force
+        Get-ScheduledTask 'Central Storage Backup' | Unregister-ScheduledTask -Confirm:$false; $true }
+    Show-Left
+}
+
 function Step-UninstallFirstHalf {
     Invoke-Backup
     [void](New-Item -ItemType Directory 'C:\Walk\usb' -Force)
@@ -262,10 +332,7 @@ function Step-UninstallSecondHalf {
         Check "7. $name can be deleted" { Remove-Item "$env:LOCALAPPDATA\$name" -Recurse -Force; $true }
     }
     foreach ($name in 'ProductionDemandDesk.Monitor','BusinessSuite.CentralStorageBackup') { Remove-Item "HKCU:\Software\Classes\AppUserModelId\$name" -ErrorAction SilentlyContinue }
-    Show-Profile 'after'
-    Say 'Left behind:'
-    Compare-Object (Get-Content "$walk\profile-before.txt") (Get-Content "$walk\profile-after.txt") |
-        Where-Object SideIndicator -eq '=>' | ForEach-Object { Say "  $($_.InputObject)" }
+    Show-Left
     Check 'The backups are still there' { (Get-Archives).Count -gt 0 }
 }
 

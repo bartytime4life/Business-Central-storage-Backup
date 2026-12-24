@@ -96,6 +96,8 @@ function Step($name, $minutes = 10) {
     $script:failures += $bad.Count
     Write-Host "$name : $(if ($bad.Count) { "$($bad.Count) failed" } else { 'as described' })"
     $bad | ForEach-Object { Write-Host "::error::$($name): $(if ($_.Line) { $_.Line } else { $_ })" }
+    # Later steps mean nothing without these.
+    if (!$finished -or ($bad -match 'stopped:')) { throw "$name could not go on." }
 }
 
 [void](New-Item -ItemType Directory $walk -Force)
@@ -116,16 +118,20 @@ Get-Service TermService | Start-Service
 try {
 Enter-Session
 Step Before
-Step Install 25
-Step BackupBeforeOpening
-Step OpenPurchasing
-if ($Release -ne 'latest') { Step Update 25 }
-Step OpenEverything 15
-Step UninstallFirstHalf
-Exit-Session
-Enter-Session
-Step UninstallSecondHalf
-Step ComeBack 25
+if ($Release -eq 'single-app') { Step SingleApp 25 }
+else {
+    Step Install 25
+    Step BackupBeforeOpening
+    Step OpenPurchasing
+    if ($Release -ne 'latest') { Step Update 25 }
+    Step OpenEverything 15
+    if ($Release -eq 'latest') { Step RemoveOne 20 }
+    Step UninstallFirstHalf
+    Exit-Session
+    Enter-Session
+    Step UninstallSecondHalf
+    Step ComeBack 25
+}
 } finally { Write-Host '::group::Pictures'; Show-Pictures; Write-Host '::endgroup::' }
 Write-Host "Steps that differ from the guides: $failures"
 exit [int]($failures -gt 0)
