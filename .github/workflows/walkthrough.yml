@@ -3,6 +3,10 @@ on:
   push:
     branches: [claude/project-thread-3j1rvq]
 
+concurrency:
+  group: walkthrough-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
