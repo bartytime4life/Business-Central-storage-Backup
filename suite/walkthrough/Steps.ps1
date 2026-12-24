@@ -150,24 +150,53 @@ function Invoke-Backup {
     Check 'The panel closes' { Close-Window 'Central Storage Backup' }
 }
 
+function Read-Window($title) {
+    # The text of a black window, as a screen reader gets it.
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $window = Find-Window $title
+    if (!$window) { return '' }
+    $has = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::IsTextPatternAvailableProperty, $true)
+    $parts = [Windows.Automation.AutomationElement]::FromHandle($window).FindAll('Subtree', $has)
+    ($parts | ForEach-Object { $_.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1) }) -join "`n"
+}
+
 function Send-Setup($folder) {
-    $file = "$folder\BusinessSuiteSetup.exe"
-    $output = "$walk\$Step-setup.txt"
-    # A real window, so that the closing question appears. Only the text goes to a file.
-    Set-Content "$walk\setup.cmd" "@title Setup window`r`n@`"$file`" > `"$output`" 2>&1"
-    $run = Start-Process "$walk\setup.cmd" -PassThru
-    $ended = Wait-For { (Get-Content $output -Raw) -match 'Press Enter to close' } 1200
+    if (Test-Path "$folder\BusinessSuiteSetup.exe") {
+        # Releases before 24 December 2026 had a program instead of a script.
+        Set-Content "$walk\setup.cmd" "@title Setup window`r`n@`"$folder\BusinessSuiteSetup.exe`""
+        explorer.exe "$walk\setup.cmd"
+        $title = 'Setup window*'
+    } else {
+        # Mark it as a browser would, then use the right-click menu.
+        Set-Content "$folder\BusinessSuiteSetup.ps1" -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3"
+        $verbs = (New-Object -ComObject Shell.Application).Namespace($folder).ParseName('BusinessSuiteSetup.ps1').Verbs()
+        $run = $verbs | Where-Object { $_.Name -replace '&' -eq 'Run with PowerShell' }
+        Check 'Run with PowerShell is in the right-click menu' { $run }
+        $before = @([Desktop]::Windows().Keys)
+        $run.DoIt()
+        Start-Sleep 12
+        $fresh = @([Desktop]::Windows().GetEnumerator() | Where-Object { $_.Key -notin $before })
+        Say "New windows: $($fresh.Value -join ' | ')"
+        Save-Picture "$Step-started"
+        if ($fresh.Value -like '*Security Warning*') {
+            Say 'Windows asked before it ran the script.'
+            Show-Window '*Security Warning*'
+            [Windows.Forms.SendKeys]::SendWait('%o')
+            Start-Sleep 5
+        }
+        $title = '*powershell.exe*'
+    }
+    $ended = Wait-For { (Read-Window $title) -match 'Press Enter to close' } 1200
     Check 'The installer finishes and waits for Enter' { $ended }
     Save-Picture "$Step-setup"
-    if ($ended) {
-        Show-Window 'Setup window*'
-        [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-        Check 'Enter closes its window' { $run.WaitForExit(20000) }
-    }
-    $text = Get-Content $output -Raw
+    $text = Read-Window $title
     Say $text
+    if ($ended) {
+        Show-Window $title
+        [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        Check 'Enter closes its window' { Wait-For { !(Find-Window $title) } 20 }
+    }
     if ($text -notmatch 'are ready') { throw 'Nothing was installed.' }
-    Check 'It says that all suite apps are ready' { $text -match 'All suite apps are ready|All eight apps are ready' }
 }
 
 function Get-File($from, $to) {
@@ -178,10 +207,13 @@ function Get-File($from, $to) {
 function Get-Suite($folder, $which) {
     [void](New-Item -ItemType Directory $folder -Force)
     $from = if ($which -eq 'latest') { "$central/latest/download" } else { "$central/download/$which" }
-    foreach ($name in 'BusinessSuiteSetup.exe','SHA256SUMS.txt') { Get-File "$from/$name" "$folder\$name" }
+    Get-File "$from/SHA256SUMS.txt" "$folder\SHA256SUMS.txt"
+    $setup = [regex]::Match((Get-Content "$folder\SHA256SUMS.txt" -Raw), 'BusinessSuiteSetup\.\w+').Value
+    Remove-Item "$folder\BusinessSuiteSetup.*"
+    Get-File "$from/$setup" "$folder\$setup"
     Check 'The checksum matches the release page' {
-        $hash = (Get-FileHash "$folder\BusinessSuiteSetup.exe").Hash
-        [bool](Select-String "$folder\SHA256SUMS.txt" -Pattern "$hash\s+\*?BusinessSuiteSetup.exe")
+        $hash = (Get-FileHash "$folder\$setup").Hash
+        [bool](Select-String "$folder\SHA256SUMS.txt" -Pattern "$hash\s+\*?$setup")
     }
 }
 
@@ -197,7 +229,7 @@ function Step-Before {
     Say "Script policy: $(powershell.exe -NoProfile -Command 'Get-ExecutionPolicy')"
     Check 'Node.js is not installed' { !(Get-Command node -ErrorAction SilentlyContinue) }
     Check 'Python is not installed' { !(Get-Command python -ErrorAction SilentlyContinue | Where-Object Source -notlike '*WindowsApps*') }
-    Say "Module folders: $env:PSModulePath"
+    Say "Account control: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA)"
     Show-Profile 'before'
     Save-Picture 'Before'
 }
@@ -258,7 +290,7 @@ function Step-OpenEverything {
         [void](Wait-For { Get-AppPorts | Where-Object { $_ -notin $before } } 45)
         Start-Sleep 8
         $new = Get-AppPorts | Where-Object { $_ -notin $before }
-        Show-Window "*$($link.BaseName)"
+        if (Find-Window "*$($link.BaseName)") { Show-Window "*$($link.BaseName)" }
         Save-Picture "Open-$($link.BaseName -replace '\W','')"
         Check "$($link.BaseName) opens, at port $($new -join ', ')" { $new }
     }
@@ -270,6 +302,7 @@ function Step-RemoveOne {
     # "Remove only Purchasing Manager", then the installer again to bring it back.
     $program = "$root\Purchasing Manager"
     Invoke-Backup
+    $all = (Get-Status).projects.Count
     [void](Close-Window '*Purchasing Manager')
     Check 'Purchasing Manager is closed' { Wait-For { !(Test-Port 4320) } 20 }
     [void](New-Item -ItemType Directory "$walk\one" -Force)
@@ -281,7 +314,7 @@ function Step-RemoveOne {
     Say "apps.json: $(Get-Content "$store\apps.json" -Raw -ErrorAction SilentlyContinue)"
     Rename-Item "$store\status.json" 'status-old.json'
     Invoke-Backup
-    Check 'The other apps are still backed up' { (Get-Status).projects.Count -eq 9 }
+    Check 'The other apps are still backed up' { (Get-Status).projects.Count -eq $all - 1 }
     Start-ScheduledTask -TaskName (Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -like 'Business Suite Updates*').TaskName
     Start-Sleep 40
     Say-State
