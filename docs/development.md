@@ -37,7 +37,7 @@ GitHub runs all of them on each pull request, and again before a release. Each a
 
 `suite/walkthrough` follows the published install, backup, update and uninstall steps on a clean GitHub Windows machine, signed in as an ordinary user, and fails where Windows does something else. **Never run it on your own PC**: it creates a user and removes Node.js and Python. It refuses to start outside GitHub.
 
-It runs when a pull request changes the installer, the backup or the walkthrough itself, and from **Actions > Install and uninstall walkthrough > Run workflow**. It takes about 20 minutes. It installs the published release, so a fix in an app counts only once that is released. The pictures it takes are in the run's artifacts.
+Start it with **Actions > Install and uninstall walkthrough > Run workflow** after a release that changed the installer, the backup or how an app starts. It takes about 20 minutes. It installs the published release, so a fix counts only once that is released. The pictures it takes are in the run's artifacts.
 
 It can't show Windows 10 or 11 themselves, how antivirus or SmartScreen react, a real cloud sign-in or a printer.
 

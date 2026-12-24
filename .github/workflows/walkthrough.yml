@@ -1,7 +1,6 @@
 name: Install and uninstall walkthrough
 on:
-  push:
-    branches: [claude/project-thread-3j1rvq]
+  workflow_dispatch:
 
 concurrency:
   group: walkthrough-${{ github.ref }}

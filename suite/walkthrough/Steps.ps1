@@ -291,8 +291,6 @@ function Step-Update {
 }
 
 function Step-OpenEverything {
-    Get-File 'https://raw.githubusercontent.com/bartytime4life/Maintenance/main/Launch.cmd' "$root\Maintenance\Launch.cmd"  # TRIAL
-    (Get-Content "$root\Maintenance\Launch.cmd") | Set-Content "$root\Maintenance\Launch.cmd"  # TRIAL
     foreach ($link in Get-ChildItem $menu -Filter *.lnk) {
         if ($link.BaseName -in 'Purchasing Manager','Central Storage Backup','Connect the apps') { continue }
         $before = Get-AppPorts
