@@ -33,6 +33,24 @@ function Save-Screen($name) {
     $picture.Save("$walk\$name.png")
 }
 
+function Show-Pictures {
+    # Pictures travel in the log as text, so that they can be read without the artifact store.
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $jpeg = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+    $quality = [Drawing.Imaging.EncoderParameters]::new(1)
+    $quality.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]45)
+    foreach ($file in Get-ChildItem "$walk\*.png") {
+        $full = [Drawing.Image]::FromFile($file.FullName)
+        $small = [Drawing.Bitmap]::new($full, 1000, [int](1000 * $full.Height / $full.Width))
+        $stream = [IO.MemoryStream]::new()
+        $small.Save($stream, $jpeg, $quality)
+        Write-Host "PICTURE $($file.BaseName)"
+        [Convert]::ToBase64String($stream.ToArray()) -split '(.{4000})' | Where-Object { $_ } | Write-Host
+        Write-Host 'PICTURE END'
+        $full.Dispose()
+    }
+}
+
 function Enter-Session {
     Start-Process mstsc.exe -ArgumentList '/v:127.0.0.2','/w:1280','/h:900'
     $until = (Get-Date).AddMinutes(2)
@@ -101,6 +119,7 @@ foreach ($rule in 'AllowSavedCredentials','AllowSavedCredentialsWhenNTLMOnly') {
 cmdkey /generic:TERMSRV/127.0.0.2 "/user:$env:COMPUTERNAME\$person" "/pass:$secret" | Out-Null
 Get-Service TermService | Start-Service
 
+try {
 Enter-Session
 Step Before
 Step Install 25
@@ -113,5 +132,6 @@ Exit-Session
 Enter-Session
 Step UninstallSecondHalf
 Step ComeBack 25
+} finally { Write-Host '::group::Pictures'; Show-Pictures; Write-Host '::endgroup::' }
 Write-Host "Steps that differ from the guides: $failures"
 exit [int]($failures -gt 0)
