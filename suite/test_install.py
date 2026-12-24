@@ -33,13 +33,13 @@ def main():
         return data
 
     with tempfile.TemporaryDirectory(prefix='Suite Test ') as tmp:
-        profile = Path(tmp)
+        profile = Path(tmp).resolve()  # GitHub's TEMP is a short 8.3 path, but tasks record the long one.
         menu = profile / 'Menu'
         root = profile / 'Programs/Business Suite'
         exe = profile / 'Setup.exe'
         env = {k: v for k, v in os.environ.items() if not k.endswith(('_HOME', '_DATA_ROOT', '_DB'))
                and k not in ('LEDGER_DATA', 'WORKFLOW_SALES_CSV', 'DESK_RCLONE')}
-        env.update(SUITE_MENU=str(menu), LOCALAPPDATA=tmp, USERPROFILE=tmp,
+        env.update(SUITE_MENU=str(menu), LOCALAPPDATA=str(profile), USERPROFILE=str(profile),
                    CI='false', CENTRAL_BACKUP_ON_START='1')
         build(exe, isolate)
         try:
