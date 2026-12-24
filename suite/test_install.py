@@ -1,4 +1,5 @@
 """Opt-in Windows integration test. Isolate task, shortcuts, application data and backup paths."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -32,19 +33,19 @@ def main():
         return data
 
     with tempfile.TemporaryDirectory(prefix='Suite Test ') as tmp:
-        profile = Path(tmp)
+        profile = Path(tmp).resolve()  # GitHub's TEMP is a short 8.3 path, but tasks record the long one.
         menu = profile / 'Menu'
         root = profile / 'Programs/Business Suite'
         exe = profile / 'Setup.exe'
         env = {k: v for k, v in os.environ.items() if not k.endswith(('_HOME', '_DATA_ROOT', '_DB'))
                and k not in ('LEDGER_DATA', 'WORKFLOW_SALES_CSV', 'DESK_RCLONE')}
-        env.update(SUITE_MENU=str(menu), LOCALAPPDATA=tmp, USERPROFILE=tmp,
+        env.update(SUITE_MENU=str(menu), LOCALAPPDATA=str(profile), USERPROFILE=str(profile),
                    CI='false', CENTRAL_BACKUP_ON_START='1')
         build(exe, isolate)
         try:
             subprocess.run([exe, '/quiet'], env=env, check=True, timeout=600)
             assert all((root / app / 'Install.cmd').is_file() for app in APPS)
-            assert len(list((menu / 'Business Suite').glob('*.lnk'))) == 8
+            assert len(list((menu / 'Business Suite').glob('*.lnk'))) == len(APPS) + 1  # Every app, and Connect the apps.
             assert (root / 'Accounting/.venv/Scripts/python.exe').exists()
             assert list(profile.glob('ProductionDemandDesk/rclone-*/rclone.exe'))
             if fresh:
@@ -56,12 +57,23 @@ def main():
             subprocess.run([exe, '/quiet'], env=dict(env, PIP_NO_INDEX='1'), check=True, timeout=300)
             assert marker.read_text() == 'Keep this'
             assert (root / 'Operations/server.mjs').stat().st_mtime_ns == stamp
-            assert (root / 'Updates/installed.json').exists()
+            state = json.loads((root / 'Updates/installed.json').read_bytes())
+            assert set(state['apps']) == set(APPS)
+            item = state['apps']['Maintenance']
+            assert Path(item['root']) == root / 'Maintenance' and item['version']
+            assert 'CentralStorage.zip' in item['files']
+            shortcut = menu / 'Business Suite/Maintenance.lnk'
+            assert shortcut.is_file()
+            subprocess.run(['powershell.exe', '-NoProfile', '-Command',
+                            "$link=(New-Object -ComObject WScript.Shell).CreateShortcut($env:TEST_LINK); "
+                            "if ($link.TargetPath -ne $env:TEST_TARGET) { exit 1 }"],
+                           env=dict(env, TEST_LINK=str(shortcut), TEST_TARGET=str(root / 'Maintenance/Launch.cmd')),
+                           check=True)
             subprocess.run(['powershell.exe', '-NoProfile', '-Command',
                             f"$t=Get-ScheduledTask -TaskName '{task} Updates' -ErrorAction Stop; "
                             "if ($t.Triggers.Count -ne 2 -or $t.Actions.Arguments -notmatch 'updater.py') { exit 1 }"],
                            check=True)
-            assert len(list((menu / 'Business Suite').glob('*.lnk'))) == 8
+            assert len(list((menu / 'Business Suite').glob('*.lnk'))) == len(APPS) + 1  # Every app, and Connect the apps.
             (root / 'Operations/Launch.cmd').rename(root / 'Operations/renamed.cmd')
             refused = subprocess.run([exe, '/quiet'], env=env, capture_output=True, timeout=30)
             assert refused.returncode and b'Incomplete installation' in refused.stderr

@@ -2,24 +2,31 @@
 
 [Download the latest Windows installer](https://github.com/bartytime4life/Business-Central-storage-Backup/releases/latest/download/BusinessSuiteSetup.exe) or [view the release and checksums](https://github.com/bartytime4life/Business-Central-storage-Backup/releases/latest).
 
-The [release workflow](https://github.com/bartytime4life/Business-Central-storage-Backup/actions/workflows/windows-suite.yml) runs on Central Storage main pushes and checks all eight main branches every ten minutes. GitHub can delay scheduled runs. A manual **Run workflow** checks for changes immediately. Unchanged versions reuse the existing download. Each release includes versions.json and SHA256SUMS.txt.
+The [release workflow](https://github.com/bartytime4life/Business-Central-storage-Backup/actions/workflows/windows-suite.yml) runs on Central Storage main pushes and checks all eleven main branches every ten minutes. GitHub can delay scheduled runs. A manual **Run workflow** checks for changes immediately. Unchanged versions reuse the existing download.
 
-## Only tested versions are released
+Central's own checks run before every release. A new commit from another app is included only after its tests pass on main. The workflow waits up to 20 minutes for tests that are still running. If they fail or do not finish, that app keeps its published version and the other apps still update. The run shows a warning naming each app held back.
 
-A release uses the newest version of each app on main whose own GitHub tests all passed. Each app is decided separately, so one failing app does not stop updates to the others.
+Each release includes versions.json and SHA256SUMS.txt.
 
-| Newest version on main | What the release uses |
-| --- | --- |
-| All tests passed | That version |
-| Tests failed, were cancelled, or are still waiting or running | The newest earlier version that passed, or the version already released |
-| No tests ran on GitHub | The same as above, with a warning |
+## Customer demo kit
 
-- An app never goes back to a version older than the one already released, because its data may already have been upgraded. If a released version turns out to be broken, fix it on main.
-- A release does not wait for unfinished tests. The next check picks up the version once they pass.
-- Every workflow that runs on an app's main branch counts as a test, except wiki.yml. The newest run of each one decides.
-- Central Storage builds the release, so its own tests run first. If they fail, nothing is released.
+[Download BusinessSuiteDemoKit.zip](https://github.com/bartytime4life/Business-Central-storage-Backup/releases/latest/download/BusinessSuiteDemoKit.zip), extract the entire ZIP and open **Start here.html** in a browser. All eleven examples work offline. BusinessSuiteUpdate.zip is the separate update package.
 
-Versions on hold are listed with the reason on the workflow run's page and in the release notes. To see what a release would use now, run `python suite/publish.py --check` with Git and a signed-in GitHub CLI. It changes nothing.
+The publisher reads the HTML demos, screenshots and PDF briefs from the commits listed in versions.json. If an asset moves, update the paths in `suite/demo_kit.py` and the matching links in `suite/demo-index.html`. The release checksum file covers both ZIPs.
+
+## Maintenance
+
+Run the current installer once to add **Start > Business Suite > Maintenance** and enroll it for updates. Let Central update first if your installation predates Maintenance support. Keep the same CMMS_HOME when reusing an existing installation. Start Maintenance once, then confirm `maintenance/desk.sqlite` in the next verified backup. Once the restart-enabled version has been launched, Maintenance restarts after enrolled updates. Sign back in as the same user on the same plant to recover unsaved forms. Use the Drafts list to select another edit or review a stale record. Connect Google Drive in Central to mirror drafts.
+
+## Continuing Education & Training
+
+Update Central, then run the installer once for the Training shortcut and enrollment. Launch the restart-enabled version once. Training then restarts after enrolled updates. Sign back in with the same account and role on the same database to recover drafts. The update ZIP includes version lists for eight, nine, ten and eleven components so older updaters can upgrade without enrolling new apps automatically. The installer and public versions.json always contain the full list.
+
+## Compliance & Safety
+
+Run the current installer once to add Compliance & Safety to Start and enroll it for updates. Existing updaters continue servicing previously enrolled apps. Let the automatic updater bring Central current before rerunning setup. For standalone installations update Central first. Launch the restart-enabled version once. Safety then restarts after enrolled updates. Drafts belong to the shared Safety register. Use the Central Draft recovery settings to connect a private Google Drive folder.
+
+The public versions.json and installer list all apps. BusinessSuiteUpdate.zip carries the full list as suite-versions-v3.json, a ten-component suite-versions-v2.json, a nine-app suite-versions.json and a bootstrap versions.json for the original eight-app updater. The tag suffix identifies the bootstrap manifest. The release marker tracks every revision and GitHub's asset digest covers the complete update.
 
 ## Automatic updates
 
@@ -41,7 +48,7 @@ Central keeps this PC's history and cached events from other computers in `%USER
 
 Select **All computers** or filter by computer. Remote names include a short identifier to distinguish similar machines. Only computers with recorded incidents appear in the remote filter. Remote events are read-only and do not trigger local retries or Windows alerts. Central retains cached events while offline and checks incoming files against online checksums when available. Disconnecting draft sync hides remote events and stops transfers without deleting files. Other computers need the updated app and the same connected Drive workspace.
 
-After a failure alert, Central remembers which drafts still need verification across restarts. It sends one **Google Drive draft sync restored** notification once all eight apps are clear and no unmatched online files remain. A blocked recovery notification is retried after the next successful check.
+After a failure alert, Central remembers which drafts still need verification across restarts. It sends one **Google Drive draft sync restored** notification once all participating apps are clear and no unmatched online files remain. A blocked recovery notification is retried after the next successful check.
 
 Open **Central Storage Backup > Google Drive draft sync**. Central compares the workspace marker, file sizes and SHA-256 checksums with Google's online metadata using the existing Demand Desk Google Drive connection. The API access is read-only. Central retries transfers through the connected Google Drive desktop folder. Connect Google Drive in Demand Desk under Purchasing if Central reports missing or expired access.
 
@@ -53,7 +60,7 @@ Checks run when the panel opens, every five minutes while it is open, and sooner
 
 #### Restore drafts
 
-Changes to supported controls save locally in the browser, then back up automatically to **Central Storage Backups/Drafts** on the app host. The next verified ZIP includes these files under **data/drafts**. Previously saved browser drafts join Central when the updated app first opens in that profile. Reopen the same app and workspace in another browser and sign in normally. The latest available draft opens without a prompt. Web Locks separate active tabs in the same browser. Saving or discarding can clear the draft across devices. No draft is posted automatically.
+Standalone servers support local drafts before enrollment or Google Drive setup. Only enrolled servers restart automatically. Changes to supported controls save locally in the browser, then back up automatically to **Central Storage Backups/Drafts** on the app host. The next verified ZIP includes these files under **data/drafts**. Previously saved browser drafts join Central when the updated app first opens in that profile. Reopen the same app and workspace in another browser and sign in normally. The latest available draft opens without a prompt. Web Locks separate active tabs in the same browser. Saving or discarding can clear the draft across devices. No draft is posted automatically.
 
 For separate Windows hosts, open **Central Storage Backup > Draft recovery > Connect Google Drive** and select your private **My Drive** folder. Central creates **Business Suite Drafts**. On another PC, sign into Google Drive for desktop with the same account, let it finish syncing, then open Central and the apps. Central looks for one existing workspace marker on a standard Windows Google Drive mount. For other layouts, connect the same parent manually. **Use local drafts only** stops future mirroring on that host and leaves existing copies in place. This setting is independent of secondary ZIP copies.
 
@@ -65,7 +72,7 @@ Drafts can contain private business information. Use separate Windows and browse
 
 Central writes each destination edit to a per-window file under Central Storage Backups, flushes it to disk, atomically replaces the previous draft and verifies the result. Reopening the panel restores pending choices without activating cloud destinations. Saving or reverting the choices clears the draft. The panel waits for open dialogs and backups before restarting and retries failed writes.
 
-The task reads the official GitHub release, verifies its publisher, SHA-256 asset digest and eight revisions, and requires a successful Central Storage backup before applying changes. It preserves user files and settings. An edited program file blocks that app. Interrupted writes are rolled back on the next check. Git checkouts require Git, the original HTTPS remote, a clean main branch and a fast-forward. A checkout already newer than the release is left as it is. No branch changes or forced resets are performed. A separate development checkout used by an existing monitor is left in place.
+The task reads the official GitHub release, verifies its publisher, SHA-256 asset digest and the release manifests, and requires a successful Central Storage backup before applying changes. It preserves user files and settings. An edited program file blocks that app. Interrupted writes are rolled back on the next check. Git checkouts require Git, the original HTTPS remote, a clean main branch and a fast-forward. No branch changes or forced resets are performed. A separate development checkout used by an existing monitor is left in place.
 
 Open **%LOCALAPPDATA%\Programs\Business Suite\Updates\status.txt** to see deferred apps and failures. Correct conflicts before retrying. To pause or resume updates, disable or enable **Business Suite Updates** in Task Scheduler. The daily Central Storage Backup task is separate. Keep your backups for recovery, especially before running new application code that may migrate a database.
 
@@ -75,9 +82,21 @@ Open **Start > Business Suite** after installation. On a new PC the first launch
 
 New installations use **%LOCALAPPDATA%\Programs\Business Suite**. Setup reuses the current account's Central Storage Backup task and its registered or neighboring app folders. Rerunning checks dependencies and recreates shortcuts. It leaves existing project files in place. If an existing folder is incomplete, restore it before rerunning. Where an older Demand Desk monitor uses a separate local checkout, Central Storage checks that checkout for desk.sqlite unless an explicit desk path is configured.
 
+## Connect the apps
+
+Choose **Start > Business Suite > Connect the apps** before opening the apps for the first time. It asks for a folder, the business name and the time zone, then points Operations, Sales, Purchasing Manager, Accounting, Shipping & Receiving, Workflow and Demand Desk at that folder and makes the private token Sales uses to send orders to Demand Desk. If an app already has records, it lists the files to move and changes nothing. A site that is already set up is kept. Compliance & Safety, Training and Maintenance keep their own folders and aren't changed.
+
+On a PC that already has the suite, run the new installer once to add this shortcut.
+
+1. Start the apps again and create the first account in each.
+2. Create your desk in Demand Desk, then run **Connect the apps** again and enter the desk's ID.
+3. [Turn on sharing](https://github.com/bartytime4life/Sales/blob/main/docs/companions.md#enable-the-feeds) in Demand Desk and Accounting. The apps ask first because it shows customer names to the team.
+
+The folder's ID and the publishing desk can't be changed later, so practice on a PC without real records. Once connected, **Accounting** opens Ledger's online edition. Books kept in the single-user app stay where they are and open with `Launch.cmd single` in the Accounting folder.
+
 ## Build and test
 
-On Windows with Git, Python and the .NET Framework compiler, place the seven repositories alongside Central Storage with the folder names in build.py. Fetch each companion's origin/main and review the revisions. Run these commands from Central Storage.
+On Windows with Git, Python and the .NET Framework compiler, place the ten companion repositories alongside Central Storage with the folder names in build.py. Fetch each companion's origin/main and review the revisions. Run these commands from Central Storage.
 
 ~~~powershell
 python suite/build.py
@@ -85,10 +104,11 @@ python suite/test_install.py --fresh-runtimes
 python suite/test_restarts.py
 python suite/test_restarts.py --browser
 python suite/test_restarts.py --disk
+python suite/test_restarts.py --disk --standalone
 ~~~
 
-The build uses committed Central Storage HEAD, the local suite scripts and each companion's origin/main. It prints the commit IDs and the executable's SHA-256 digest. The resulting **dist/BusinessSuiteSetup.exe** contains source from all eight public repositories. No Git history or local working data is packaged.
+The build uses committed Central Storage HEAD, the local suite scripts and each companion's origin/main. It prints the commit IDs and the executable's SHA-256 digest. The resulting **dist/BusinessSuiteSetup.exe** contains source from all eleven public repositories. No Git history or local working data is packaged.
 
 The integration test builds a separate executable with a temporary task name and shortcut directory, uses an isolated profile, installs twice and checks incomplete-folder handling. The optional fresh-runtimes flag forces real verified runtime downloads. Omitting it tests reuse of installed runtimes.
 
-The restart tests use temporary profiles, temporary ports and the enrolled Accounting virtual environment. The browser test uses Chrome and Purchasing Manager's Playwright development dependency.
+The restart tests use temporary profiles, temporary ports and the enrolled Accounting virtual environment. The disk tests remove the host cache before recovery in a fresh browser. The standalone run starts without enrollment or Drive, then connects a simulated Drive folder. The browser test uses Chrome and Purchasing Manager's Playwright development dependency.
