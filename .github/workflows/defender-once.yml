@@ -1,0 +1,31 @@
+name: Defender scan (temporary)
+on:
+  push:
+    branches: [claude/project-thread-ipjthv]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'; $ProgressPreference = 'SilentlyContinue'
+          $dir = 'C:\Users\Public\scan'; [void](mkdir $dir)
+          $from = 'https://github.com/bartytime4life/Business-Central-storage-Backup/releases/download/suite-44-1-b57bf8d37f'
+          foreach ($n in 'BusinessSuiteSetup.exe','BusinessSuiteUpdate.zip') { Invoke-WebRequest "$from/$n" -OutFile "$dir\$n" -UseBasicParsing }
+          Copy-Item suite\BusinessSuiteSetup.ps1 $dir
+          Set-Content "$dir\eicar.txt" ('X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*') -NoNewline
+          Get-Service WinDefend | Format-List Status, StartType
+          Start-Service WinDefend
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -SignatureUpdate
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          Get-MpPreference | Format-List ExclusionPath, MAPSReporting
+          foreach ($n in 'eicar.txt','BusinessSuiteSetup.exe','BusinessSuiteUpdate.zip','BusinessSuiteSetup.ps1') {
+            "=== $n"; & $mp -Scan -ScanType 3 -File "$dir\$n" -DisableRemediation; "exit $LASTEXITCODE" }
+          exit 0

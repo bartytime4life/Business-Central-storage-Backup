@@ -45,9 +45,9 @@ Central saves a verified copy of the records on your Windows PC while your team 
 
 ## Start with one Windows PC
 
-[**Download Business Suite for Windows**](https://github.com/bartytime4life/Business-Central-storage-Backup/releases/latest/download/BusinessSuiteSetup.exe) · [Release files and checksums](https://github.com/bartytime4life/Business-Central-storage-Backup/releases/latest)
+[**Download the Windows setup script**](https://github.com/bartytime4life/Business-Central-storage-Backup/releases/latest/download/BusinessSuiteSetup.ps1) · [Release files and checksums](https://github.com/bartytime4life/Business-Central-storage-Backup/releases/latest)
 
-The unsigned installer includes Central and ten business apps, including [Maintenance](https://github.com/bartytime4life/Maintenance). Run it online, then open **Start → Business Suite**. Already have a companion app? Check for Central before [installing it separately](#install-on-windows).
+Right-click the downloaded **BusinessSuiteSetup.ps1** and choose **Run with PowerShell**. The unsigned script installs Central and ten business apps, including [Maintenance](https://github.com/bartytime4life/Maintenance). Stay online while it runs, then open **Start → Business Suite**. Already have a companion app? Check for Central before [installing it separately](#install-on-windows).
 
 **[Continuing Education & Training](https://github.com/bartytime4life/Continuing-Education-Training)**
 
@@ -77,7 +77,7 @@ The **Google Drive draft sync** tab shows all participating apps, their active d
 
 Open **Central Storage Backup > Draft recovery** to connect your private Google Drive for desktop folder or switch back to local drafts. Sign in to the same app and workspace on another browser to resume supported drafts. For separate PCs, use the same Google Drive account and wait for the folder to sync. Drafts do not copy the underlying business databases, accounts or sign-in sessions. Keep the folder private. Anyone with access can read the files. Full ZIP uploads have separate settings.
 
-**Already installed?** Run the [current Windows installer](https://github.com/bartytime4life/Business-Central-storage-Backup/releases/latest/download/BusinessSuiteSetup.exe) once per PC and Windows account to enable [automatic updates for enrolled apps](suite/README.md#automatic-updates). Updates are checked at sign-in and every 15 minutes.
+**Already installed?** Run the [current Windows setup script](https://github.com/bartytime4life/Business-Central-storage-Backup/releases/latest/download/BusinessSuiteSetup.ps1) once per PC and Windows account to enable [automatic updates for enrolled apps](suite/README.md#automatic-updates). Updates are checked at sign-in and every 15 minutes.
 
 ## Automatic setup from a business app
 
