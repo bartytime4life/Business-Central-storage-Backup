@@ -1,0 +1,23 @@
+name: Checks
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+      # The same tests that suite/publish.py runs before it builds a release.
+      - run: python -m unittest
+      - run: python suite/test_updater.py
+      - run: python suite/test_demo_kit.py
+      - run: python suite/test_publish.py
