@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        release: [latest, suite-37-1-fd8f5b123d]
+        release: [latest, suite-37-1-fd8f5b123d, single-app]
     runs-on: windows-2025
     timeout-minutes: 90
     steps:

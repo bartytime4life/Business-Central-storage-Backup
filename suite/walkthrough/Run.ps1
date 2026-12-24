@@ -102,7 +102,7 @@ function Step($name, $minutes = 10) {
 }
 
 [void](New-Item -ItemType Directory $walk -Force)
-Copy-Item "$PSScriptRoot\Steps.ps1" $walk
+Copy-Item "$PSScriptRoot\Steps.ps1", "$PSScriptRoot\..\..\live.py" $walk
 icacls $walk /grant 'Users:(OI)(CI)M' | Out-Null
 Clear-Runtimes
 New-LocalUser $person -Password (ConvertTo-SecureString $secret -AsPlainText -Force) -PasswordNeverExpires | Out-Null

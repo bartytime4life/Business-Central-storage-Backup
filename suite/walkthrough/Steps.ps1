@@ -127,6 +127,8 @@ function Get-Python { (Get-ScheduledTask 'Central Storage Backup').Actions[0].Ex
 
 function Invoke-Backup {
     # The button in the panel, pressed with the mouse as a person would.
+    # Every app that starts asks for a backup too. Let those finish first.
+    [void](Wait-For { (Get-ScheduledTask 'Central Storage Backup').State -eq 'Ready' } 240)
     $before = (Get-Archives).Count
     Open-Shortcut 'Central Storage Backup'
     Check 'Central Storage Backup opens from the Start menu' { Wait-For { Find-Window 'Central Storage Backup' } 90 }
@@ -146,7 +148,7 @@ function Invoke-Backup {
     Check 'Back up now makes a new archive' { Wait-For { (Get-Archives).Count -gt $before -and (Get-Status).result -ne 'Running' } 240 }
     Start-Sleep 4
     Save-Picture "$Step-backed-up"
-    Check 'The panel says Local backup verified' { (Get-Status).result -eq 'Local backup verified' }
+    Check 'The panel says Local backup verified' { Wait-For { (Get-Status).result -eq 'Local backup verified' } 30 }
     Say ('Result: ' + (Get-Status).result)
     Check 'The panel closes' { Close-Window 'Central Storage Backup' }
 }
@@ -289,7 +291,7 @@ function Step-Update {
 }
 
 function Step-OpenEverything {
-    Get-File 'https://raw.githubusercontent.com/bartytime4life/Maintenance/claude/project-thread-3j1rvq/Launch.cmd' "$root\Maintenance\Launch.cmd"  # TRIAL
+    Get-File 'https://raw.githubusercontent.com/bartytime4life/Maintenance/main/Launch.cmd' "$root\Maintenance\Launch.cmd"  # TRIAL
     (Get-Content "$root\Maintenance\Launch.cmd") | Set-Content "$root\Maintenance\Launch.cmd"  # TRIAL
     foreach ($link in Get-ChildItem $menu -Filter *.lnk) {
         if ($link.BaseName -in 'Purchasing Manager','Central Storage Backup','Connect the apps') { continue }
@@ -412,13 +414,19 @@ function Step-ComeBack {
     Send-Setup "$env:USERPROFILE\Downloads"
     $archive = Get-ChildItem C:\Walk\usb\Central-*.zip
     Expand-Archive $archive.FullName C:\Walk\opened
-    $records = 'C:\Walk\opened\data\projects\Purchasing Manager\purchasing.sqlite'
+    $projects = 'C:\Walk\opened\data\projects'
+    $records = "$projects\Purchasing Manager\purchasing.sqlite"
     Check 'The archive holds the records where the guide says' { Test-Path $records }
+    # The backup insists on the records of every app, so all of them go back.
     Copy-Item $records "$root\Purchasing Manager"
+    Copy-Item "$projects\Production-demand-desk\desk.sqlite" "$root\Production-demand-desk"
+    Copy-Item "$projects\Shipping & Receiving\shipping.sqlite" "$root\Shipping & Receiving"
+    Copy-Item "$projects\Accounting\data" "$root\Accounting" -Recurse -Force
+    # The published release can be older than the backup program in this checkout.
+    Copy-Item "$walk\live.py" "$root\Central-storage-backup"
     Open-Shortcut 'Purchasing Manager'
     Check 'The app opens with the restored company' { Wait-For { !(Invoke-RestMethod "$purchasing/api/session").setup } 60 }
     Check 'The old login works' { Connect-Purchasing; $true }
-    [void](Wait-For { (Get-ScheduledTask 'Central Storage Backup').State -eq 'Ready' } 200)
     Invoke-Backup
     Say-State
 }
