@@ -24,6 +24,8 @@ Run the current installer once to add Compliance & Safety to Start and enroll it
 
 The public versions.json and installer list all apps. BusinessSuiteUpdate.zip carries the full list as suite-versions-v3.json, a ten-component suite-versions-v2.json, a nine-app suite-versions.json and a bootstrap versions.json for the original eight-app updater. The tag suffix identifies the bootstrap manifest. The release marker tracks every revision and GitHub's asset digest covers the complete update.
 
+A new release waits until the checks on the newest commit of every main branch have passed. While one is running or has failed, nothing new is published and PCs stay on the last release. The workflow run names the app that is holding it back. Fix that app, or re-run its checks on GitHub if they were cancelled, and the next check publishes.
+
 ## Automatic updates
 
 Run the latest installer **once on each older Windows installation**, using the account that runs the apps. It registers a limited-permission **Business Suite Updates** task. The first check runs about two minutes later. Further checks run at sign-in and every 15 minutes while signed in. PCs that were offline catch up to the newest release.

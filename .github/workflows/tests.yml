@@ -1,0 +1,28 @@
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+      # test_connected and test_startup need the other apps beside this folder.
+      - run: python -m unittest test_backup test_bundle test_draft_verify test_live test_central_state test_qwen test_safety
+      - run: python -m unittest discover -s suite -t suite -p "test_[pu]*.py"
+      - name: Reopen the panel after an update
+        env:
+          RESTART_TEST: Central-storage-backup
+        run: python suite/test_restarts.py

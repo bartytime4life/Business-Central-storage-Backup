@@ -12,6 +12,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   release:
@@ -26,7 +27,7 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.14'
-      - name: Check suite main branches and publish changed builds
+      - name: Publish changed builds once every app has passed its checks
         working-directory: central
         env:
           GH_TOKEN: ${{ github.token }}
