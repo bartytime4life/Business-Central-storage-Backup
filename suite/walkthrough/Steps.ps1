@@ -180,20 +180,14 @@ Start-Sleep 30
         Start-Process conhost.exe "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $walk\menu.ps1 `"$folder`""
         Check 'Run with PowerShell in the right-click menu opens something' {
             Wait-For { $script:fresh = @([Desktop]::Windows().GetEnumerator() | Where-Object { $_.Key -notin $before }); $script:fresh.Count } 60 }
-        Start-Sleep 10
-        Say "New windows: $($script:fresh.Value -join ' | ')"
-        Save-Picture "$Step-started"
-        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-        $isButton = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
-        foreach ($window in [Desktop]::Windows().Keys | Where-Object { $_ -notin $before }) {
-            $buttons = [Windows.Automation.AutomationElement]::FromHandle($window).FindAll('Descendants', $isButton)
-            $yes = $buttons | Where-Object { $_.Current.Name -match '^&?(Open|Run)$' } | Select-Object -First 1
-            if ($yes) {
-                Say "Windows asked before it ran the script: $($buttons.Current.Name -join ', ')"
-                $yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-                Start-Sleep 5
-                break
-            }
+        # Windows asks before it runs a downloaded file. Press Open, as the guide says.
+        $asked = Wait-For { $script:warning = Find-Window 'Open File - Security Warning'; $script:warning } 90
+        Check 'Windows asks whether to open the file' { $asked }
+        if ($asked) {
+            Save-Picture "$Step-asks"
+            Show-It $script:warning
+            [Windows.Forms.SendKeys]::SendWait('%o')
+            Check 'Open closes the question' { Wait-For { ![Desktop]::Windows().ContainsKey($script:warning) } 20 }
         }
     }
     $script:done = $null
