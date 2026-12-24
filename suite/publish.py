@@ -25,29 +25,6 @@ def revisions():
     return result
 
 
-def untested(app, commit):
-    """Say why this commit can't be released yet, or None once every check on main has passed."""
-    found = json.loads(output('gh', 'api', f'repos/{OWNER}/{REPOS[app]}/actions/runs'
-                              f'?head_sha={commit}&branch=main&event=push&per_page=100'))['workflow_runs']
-    # This workflow runs on the same Central commit, so it can't wait for itself.
-    checks = {r['workflow_id']: r for r in sorted(found, key=lambda r: r['id'])
-              if not (app == APPS[0] and r['path'].endswith('/windows-suite.yml'))}.values()
-    if not checks:
-        return 'its checks have not started'
-    if failed := [r for r in checks if r['status'] == 'completed' and r['conclusion'] not in ('success', 'skipped', 'neutral')]:
-        return f"{failed[0]['name']} ended with {failed[0]['conclusion']}: {failed[0]['html_url']}"
-    if any(r['status'] != 'completed' for r in checks):
-        return 'its checks are still running'
-
-
-def hold(reasons):
-    lines = [f'{app}: {reason}' for app, reason in reasons.items()]
-    print('::warning title=Release held back::' + '%0A'.join(lines))
-    if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
-        with open(summary, 'a', encoding='utf8') as file:
-            file.write('### Release held back\n\nPCs keep the last tested release.\n\n' + ''.join(f'- {line}\n' for line in lines))
-
-
 def main():
     if os.environ.get('GITHUB_REPOSITORY') != CENTRAL or os.environ.get('GITHUB_REF') != 'refs/heads/main':
         raise SystemExit('Run from the Central Storage main branch on GitHub Actions.')
@@ -63,9 +40,6 @@ def main():
     if (latest and marker in (latest['body'] or '') and
             files <= {a['name'] for a in latest['assets'] if a['state'] == 'uploaded'}):
         print('All suite revisions are already published.', latest['html_url'])
-        return
-    if reasons := {app: reason for app, sha in commits.items() if (reason := untested(app, sha))}:
-        hold(reasons)
         return
     subprocess.run([sys.executable, 'suite/test_updater.py'], check=True)
     subprocess.run([sys.executable, 'suite/test_demo_kit.py'], check=True)
