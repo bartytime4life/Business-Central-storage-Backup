@@ -169,19 +169,29 @@ function Send-Setup($folder) {
     } else {
         # Mark it as a browser would, then use the right-click menu.
         Set-Content "$folder\BusinessSuiteSetup.ps1" -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3"
-        $verbs = (New-Object -ComObject Shell.Application).Namespace($folder).ParseName('BusinessSuiteSetup.ps1').Verbs()
-        $run = $verbs | Where-Object { $_.Name -replace '&' -eq 'Run with PowerShell' }
-        Check 'Run with PowerShell is in the right-click menu' { $run }
+        # The menu waits until the script has started, so choose it from a program of its own.
+        Set-Content "$walk\menu.ps1" @'
+param($folder)
+$file = (New-Object -ComObject Shell.Application).Namespace($folder).ParseName('BusinessSuiteSetup.ps1')
+($file.Verbs() | Where-Object { $_.Name -replace '&' -eq 'Run with PowerShell' }).DoIt()
+Start-Sleep 30
+'@
         $before = @([Desktop]::Windows().Keys)
-        $run.DoIt()
-        Start-Sleep 12
-        $fresh = @([Desktop]::Windows().GetEnumerator() | Where-Object { $_.Key -notin $before })
-        Say "New windows: $($fresh.Value -join ' | ')"
+        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $walk\menu.ps1 `"$folder`""
+        Check 'Run with PowerShell in the right-click menu opens something' {
+            Wait-For { $script:fresh = @([Desktop]::Windows().GetEnumerator() | Where-Object { $_.Key -notin $before }); $script:fresh.Count } 60 }
+        Start-Sleep 4
+        Say "New windows: $($script:fresh.Value -join ' | ')"
         Save-Picture "$Step-started"
-        if ($fresh.Value -like '*Security Warning*') {
+        $warning = $script:fresh | Where-Object Value -like '*Security Warning*'
+        if ($warning) {
             Say 'Windows asked before it ran the script.'
-            Show-Window '*Security Warning*'
-            [Windows.Forms.SendKeys]::SendWait('%o')
+            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+            $buttons = [Windows.Automation.AutomationElement]::FromHandle($warning.Key).FindAll('Descendants',
+                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button))
+            Say "Its buttons: $($buttons.Current.Name -join ', ')"
+            $yes = $buttons | Where-Object { $_.Current.Name -match '^(Open|Run)$' } | Select-Object -First 1
+            $yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
             Start-Sleep 5
         }
         $title = '*powershell.exe*'
@@ -232,6 +242,14 @@ function Step-Before {
     Say "Account control: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA)"
     Show-Profile 'before'
     Save-Picture 'Before'
+    Set-Content "$walk\ask.cmd" '@powershell.exe -NoProfile -Command "Get-Credential -Message Probe" & pause'
+    foreach ($how in "$walk\ask.cmd", "conhost.exe $walk\ask.cmd") {
+        if ($how -like 'conhost*') { Start-Process conhost.exe "cmd.exe /c $walk\ask.cmd" } else { explorer.exe $how }
+        Start-Sleep 12
+        Say "Asked with $how : $([Desktop]::Windows().Values -join ' | ')"
+        Save-Picture "Ask-$($how.Length)"
+        Get-Process CredentialUIBroker -ErrorAction SilentlyContinue | Stop-Process
+    }
 }
 
 function Step-Install {

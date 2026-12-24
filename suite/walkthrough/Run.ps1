@@ -119,6 +119,8 @@ Set-ItemProperty 'HKCU:\Software\Microsoft\Terminal Server Client' Authenticatio
 Get-Service TermService | Start-Service
 
 try {
+Start-Process powershell.exe '-NoProfile -Command "Get-Credential -Message Probe; Start-Sleep 9"'
+Start-Sleep 8; Save-Screen 'AskAdmin'; Get-Process CredentialUIBroker,powershell -ErrorAction SilentlyContinue | Stop-Process
 Enter-Session
 Step Before
 if ($Release -eq 'single-app') { Step SingleApp 25 }
