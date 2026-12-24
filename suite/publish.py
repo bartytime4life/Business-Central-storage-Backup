@@ -25,22 +25,65 @@ def revisions():
     return result
 
 
+def passed(repo, commit):
+    """Whether every GitHub workflow run for this push has finished successfully."""
+    root = f'repos/{OWNER}/{repo}'
+    reply = json.loads(output('gh', 'api', f'{root}/actions/runs?event=push&head_sha={commit}&per_page=100'))
+    newest = {}
+    for run in sorted(reply['workflow_runs'], key=lambda r: r['id']):
+        # Publishing documentation says nothing about whether the app works.
+        if run['path'] != '.github/workflows/wiki.yml':
+            newest[run['path']] = run
+    if newest:
+        return all(r['status'] == 'completed' and r['conclusion'] in ('success', 'neutral', 'skipped')
+                   for r in newest.values())
+    # Without a run, either the checks have not started or the app has none to wait for.
+    tree = json.loads(output('gh', 'api', f'{root}/git/trees/{commit}?recursive=1'))
+    return not any(f['path'].startswith('.github/workflows/') for f in tree['tree'])
+
+
+def released(release):
+    """The commits in a published release."""
+    if not release or not any(a['name'] == 'versions.json' for a in release['assets']):
+        return {}
+    return json.loads(output('gh', 'release', 'download', release['tag_name'], '--repo', CENTRAL,
+                             '--pattern', 'versions.json', '--output', '-'))
+
+
+def choose(heads, previous, ready=passed):
+    """Keep an app at its released version until the checks on its newest commit pass."""
+    commits, waiting = dict(heads), []
+    for app in APPS[1:]:
+        if heads[app] == previous.get(app) or ready(REPOS[app], heads[app]):
+            continue
+        waiting.append(app)
+        commits[app] = previous.get(app)
+    return commits, waiting
+
+
 def main():
     if os.environ.get('GITHUB_REPOSITORY') != CENTRAL or os.environ.get('GITHUB_REF') != 'refs/heads/main':
         raise SystemExit('Run from the Central Storage main branch on GitHub Actions.')
-    commits = revisions()
-    if commits[APPS[0]] != output('git', 'rev-parse', 'HEAD'):
+    heads = revisions()
+    if heads[APPS[0]] != output('git', 'rev-parse', 'HEAD'):
         print('A newer Central Storage push superseded this run.')
+        return
+    releases = json.loads(output('gh', 'api', f'repos/{CENTRAL}/releases?per_page=10'))
+    latest = next((r for r in releases if not r['draft'] and not r['prerelease']), None)
+    commits, waiting = choose(heads, released(latest))
+    for app in waiting:
+        print(f'{app} {heads[app][:10]} has not passed its checks. Keeping {(commits[app] or "nothing")[:10]}.')
+    if not all(commits.values()):
+        print('An app has no released version to keep. The next check will try again.')
         return
     key = hashlib.sha256(json.dumps(commits, sort_keys=True).encode()).hexdigest()
     marker = f'<!-- suite-revisions {key} -->'
-    releases = json.loads(output('gh', 'api', f'repos/{CENTRAL}/releases?per_page=10'))
-    latest = next((r for r in releases if not r['draft'] and not r['prerelease']), None)
     files = {demo_kit.NAME, 'BusinessSuiteSetup.exe', 'BusinessSuiteUpdate.zip', 'SHA256SUMS.txt', 'versions.json'}
     if (latest and marker in (latest['body'] or '') and
             files <= {a['name'] for a in latest['assets'] if a['state'] == 'uploaded'}):
-        print('All suite revisions are already published.', latest['html_url'])
+        print('Nothing new is ready to publish.', latest['html_url'])
         return
+    subprocess.run([sys.executable, 'suite/test_publish.py'], check=True)
     subprocess.run([sys.executable, 'suite/test_updater.py'], check=True)
     subprocess.run([sys.executable, 'suite/test_demo_kit.py'], check=True)
     for app in APPS[1:]:
@@ -69,7 +112,7 @@ def main():
     sums = dist / 'SHA256SUMS.txt'
     sums.write_text(''.join(f'{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n'
                             for f in (exe, manifest, package, kit)), encoding='ascii')
-    if revisions() != commits:
+    if revisions() != heads:
         print('A source changed during the build. The next check will build the newer revisions.')
         return
     number = os.environ['GITHUB_RUN_NUMBER']
@@ -85,7 +128,8 @@ def main():
         'Run this installer once to add Maintenance to an existing suite. '
         'Automatic updates are enabled for this Windows account. BusinessSuiteUpdate.zip is for the updater only.\n\n### Included versions\n\n' +
         ''.join(f'- {app} [{sha[:10]}](https://github.com/{OWNER}/{REPOS[app]}/commit/{sha})\n'
-                for app, sha in commits.items()) + '\n' + marker + '\n', encoding='utf8')
+                for app, sha in commits.items()) +
+        ''.join(f'\nA newer {app} is waiting for its checks to pass.\n' for app in waiting) + '\n' + marker + '\n', encoding='utf8')
     subprocess.run(['gh', 'release', 'create', tag, exe, sums, manifest, package, kit, '--repo', CENTRAL,
                     '--target', commits[APPS[0]], '--latest', '--title', f'Business Suite for Windows · Build {number}',
                     '--notes-file', notes], check=True)

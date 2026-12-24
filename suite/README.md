@@ -2,7 +2,7 @@
 
 [Download the latest Windows installer](https://github.com/bartytime4life/Business-Central-storage-Backup/releases/latest/download/BusinessSuiteSetup.exe) or [view the release and checksums](https://github.com/bartytime4life/Business-Central-storage-Backup/releases/latest).
 
-The [release workflow](https://github.com/bartytime4life/Business-Central-storage-Backup/actions/workflows/windows-suite.yml) runs on Central Storage main pushes and checks all eleven main branches every ten minutes. GitHub can delay scheduled runs. A manual **Run workflow** checks for changes immediately. Unchanged versions reuse the existing download. Each release includes versions.json and SHA256SUMS.txt.
+The [release workflow](https://github.com/bartytime4life/Business-Central-storage-Backup/actions/workflows/windows-suite.yml) runs on Central Storage main pushes and checks all eleven main branches every ten minutes. GitHub can delay scheduled runs. A manual **Run workflow** checks for changes immediately. An app's new version is included only after its GitHub workflows for that commit pass, apart from the one that publishes its wiki. Until then the release keeps that app's last published version, and the other apps still update. An app without workflows has nothing to wait for. Unchanged versions reuse the existing download. Each release includes versions.json and SHA256SUMS.txt.
 
 ## Customer demo kit
 
