@@ -80,7 +80,7 @@ function Step($name, $minutes = 10) {
     Write-Host "::group::$name"
     $log = "$walk\$name.log"
     $done = "$walk\$name.done"
-    $arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$walk\Steps.ps1`" -Step $name -Release $Release"
+    $arguments = "-NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$walk\Steps.ps1`" -Step $name -Release $Release"
     $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument $arguments
     $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$person" -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName "Walk $name" -Action $action -Principal $principal -Force | Out-Null

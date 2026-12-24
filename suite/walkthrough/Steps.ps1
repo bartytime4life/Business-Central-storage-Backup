@@ -24,6 +24,7 @@ public static class Desktop {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, IntPtr extra);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Spot spot);
@@ -73,6 +74,12 @@ function Close-Window($title) {
     [void][Desktop]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
     Wait-For { !(Find-Window $title) } 20
 }
+function Show-Window($title) {
+    # Windows lets a program bring another window forward only right after a key press.
+    [Desktop]::keybd_event(0x12, 0, 0, [IntPtr]::Zero); [Desktop]::keybd_event(0x12, 0, 2, [IntPtr]::Zero)
+    [void][Desktop]::SetForegroundWindow((Find-Window $title))
+    Start-Sleep 1
+}
 function Open-Shortcut($name) { explorer.exe "$menu\$name.lnk" }
 function Test-Port($port) { [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) }
 function Get-Status { Get-Content "$store\status.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
@@ -113,7 +120,7 @@ function Invoke-Backup {
     # The console that starts it has the same title for a moment.
     Start-Sleep 12
     $window = Find-Window 'Central Storage Backup'
-    [void][Desktop]::SetForegroundWindow($window)
+    Show-Window 'Central Storage Backup'
     $area = New-Object Desktop+Area
     [void][Desktop]::GetClientRect($window, [ref]$area)
     $spot = New-Object Desktop+Spot
@@ -141,9 +148,8 @@ function Send-Setup($folder) {
     Check 'The installer finishes and waits for Enter' { $ended }
     Save-Picture "$Step-setup"
     if ($ended) {
-        $window = Find-Window 'Setup window*'
-        [void][Desktop]::PostMessage($window, 0x100, [IntPtr]13, [IntPtr]0x1C0001)
-        [void][Desktop]::PostMessage($window, 0x101, [IntPtr]13, [IntPtr]0xC01C0001)
+        Show-Window 'Setup window*'
+        [Windows.Forms.SendKeys]::SendWait('{ENTER}')
         Check 'Enter closes its window' { $run.WaitForExit(20000) }
     }
     $text = Get-Content $output -Raw
