@@ -25,11 +25,19 @@ function Get-PersonSession {
     }
 }
 
+function Save-Screen($name) {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $size = [Windows.Forms.SystemInformation]::VirtualScreen
+    $picture = [Drawing.Bitmap]::new($size.Width, $size.Height)
+    [Drawing.Graphics]::FromImage($picture).CopyFromScreen($size.Location, [Drawing.Point]::Empty, $size.Size)
+    $picture.Save("$walk\$name.png")
+}
+
 function Enter-Session {
     Start-Process mstsc.exe -ArgumentList '/v:127.0.0.2','/w:1280','/h:900'
-    $until = (Get-Date).AddMinutes(3)
+    $until = (Get-Date).AddMinutes(2)
     while (!(Get-PersonSession)) {
-        if ((Get-Date) -gt $until) { quser; throw 'The user could not sign in.' }
+        if ((Get-Date) -gt $until) { Save-Screen 'SignIn'; throw 'The user could not sign in.' }
         Start-Sleep 2
     }
     Start-Sleep 25  # The first sign-in prepares the desktop.
@@ -83,6 +91,13 @@ Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStat
 Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1
 [void](New-Item 'HKCU:\Software\Microsoft\Terminal Server Client' -Force)
 Set-ItemProperty 'HKCU:\Software\Microsoft\Terminal Server Client' AuthenticationLevelOverride 0
+# Without a domain, Windows asks for a saved password again unless this allows it.
+$delegate = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CredentialsDelegation'
+foreach ($rule in 'AllowSavedCredentials','AllowSavedCredentialsWhenNTLMOnly') {
+    [void](New-Item "$delegate\$rule" -Force)
+    Set-ItemProperty $delegate $rule 1
+    Set-ItemProperty "$delegate\$rule" '1' 'TERMSRV/*'
+}
 cmdkey /generic:TERMSRV/127.0.0.2 "/user:$env:COMPUTERNAME\$person" "/pass:$secret" | Out-Null
 Get-Service TermService | Start-Service
 
