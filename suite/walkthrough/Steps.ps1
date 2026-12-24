@@ -68,11 +68,19 @@ function Save-Picture($name) {
 function Find-Window($title) {
     foreach ($item in [Desktop]::Windows().GetEnumerator()) { if ($item.Value -like $title) { return $item.Key } }
 }
-function Close-Window($title) {
-    $window = Find-Window $title
+function Close-It($window) {
     if (!$window) { return $false }
     [void][Desktop]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
-    Wait-For { !(Find-Window $title) } 20
+    Wait-For { ![Desktop]::Windows().ContainsKey($window) } 20
+}
+function Close-Window($title) { Close-It (Find-Window $title) }
+function Open-It($file) {
+    # Black windows started from a file all have the same title, so remember which one is new.
+    $old = [Desktop]::Windows()
+    explorer.exe $file
+    $script:opened = $null
+    [void](Wait-For { $script:opened = [Desktop]::Windows().GetEnumerator() | Where-Object { !$old.ContainsKey($_.Key) -and $_.Value -match 'cmd|powershell' } | Select-Object -First 1 -ExpandProperty Key; $script:opened } 20)
+    $script:opened
 }
 function Show-Window($title) {
     # Windows lets a program bring another window forward only right after a key press.
@@ -82,6 +90,10 @@ function Show-Window($title) {
 }
 function Open-Shortcut($name) { explorer.exe "$menu\$name.lnk" }
 function Test-Port($port) { [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) }
+function Get-AppPorts {
+    $programs = @(Get-Process node, python -ErrorAction SilentlyContinue).Id
+    @(Get-NetTCPConnection -State Listen | Where-Object OwningProcess -in $programs | ForEach-Object LocalPort | Sort-Object -Unique)
+}
 function Get-Status { Get-Content "$store\status.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
 function Get-Archives { @(Get-ChildItem "$store\Central-*.zip" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime) }
 function Say-State {
@@ -158,12 +170,15 @@ function Send-Setup($folder) {
     Check 'It says that all suite apps are ready' { $text -match 'All suite apps are ready|All eight apps are ready' }
 }
 
+function Get-File($from, $to) {
+    curl.exe --silent --show-error --fail --location --retry 4 --retry-all-errors --output $to $from
+    if ($LASTEXITCODE) { throw "$from could not be downloaded." }
+}
+
 function Get-Suite($folder, $which) {
-    [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
-    $ProgressPreference = 'SilentlyContinue'
     [void](New-Item -ItemType Directory $folder -Force)
     $from = if ($which -eq 'latest') { "$central/latest/download" } else { "$central/download/$which" }
-    foreach ($name in 'BusinessSuiteSetup.exe','SHA256SUMS.txt') { Invoke-WebRequest "$from/$name" -OutFile "$folder\$name" -UseBasicParsing }
+    foreach ($name in 'BusinessSuiteSetup.exe','SHA256SUMS.txt') { Get-File "$from/$name" "$folder\$name" }
     Check 'The checksum matches the release page' {
         $hash = (Get-FileHash "$folder\BusinessSuiteSetup.exe").Hash
         [bool](Select-String "$folder\SHA256SUMS.txt" -Pattern "$hash\s+\*?BusinessSuiteSetup.exe")
@@ -182,6 +197,7 @@ function Step-Before {
     Say "Script policy: $(powershell.exe -NoProfile -Command 'Get-ExecutionPolicy')"
     Check 'Node.js is not installed' { !(Get-Command node -ErrorAction SilentlyContinue) }
     Check 'Python is not installed' { !(Get-Command python -ErrorAction SilentlyContinue | Where-Object Source -notlike '*WindowsApps*') }
+    Say "Module folders: $env:PSModulePath"
     Show-Profile 'before'
     Save-Picture 'Before'
 }
@@ -237,13 +253,14 @@ function Step-Update {
 function Step-OpenEverything {
     foreach ($link in Get-ChildItem $menu -Filter *.lnk) {
         if ($link.BaseName -in 'Purchasing Manager','Central Storage Backup','Connect the apps') { continue }
-        $ports = @(Get-NetTCPConnection -State Listen | Where-Object LocalAddress -in '127.0.0.1','0.0.0.0','::','::1' | ForEach-Object LocalPort)
+        $before = Get-AppPorts
         Open-Shortcut $link.BaseName
-        $new = $null
-        [void](Wait-For { $script:new = @(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -notin $ports -and $_.LocalPort -lt 49152 } | ForEach-Object LocalPort) | Select-Object -Unique; $script:new } 60)
-        Start-Sleep 6
-        Say "$($link.BaseName) listens on $($script:new -join ', ')"
+        [void](Wait-For { Get-AppPorts | Where-Object { $_ -notin $before } } 45)
+        Start-Sleep 8
+        $new = Get-AppPorts | Where-Object { $_ -notin $before }
+        Show-Window "*$($link.BaseName)"
         Save-Picture "Open-$($link.BaseName -replace '\W','')"
+        Check "$($link.BaseName) opens, at port $($new -join ', ')" { $new }
     }
     Check 'The backups that the apps asked for are finished' { Wait-For { (Get-ScheduledTask 'Central Storage Backup').State -eq 'Ready' } 400 }
     Say-State
@@ -277,31 +294,29 @@ function Step-RemoveOne {
 
 function Step-SingleApp {
     # "Install just this app", the sample company, and "Remove a single-app installation".
-    [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
-    $ProgressPreference = 'SilentlyContinue'
     $zip = "$env:USERPROFILE\Downloads\purchasing-manager-main.zip"
-    Invoke-WebRequest 'https://github.com/bartytime4life/purchasing-manager/archive/refs/heads/main.zip' -OutFile $zip -UseBasicParsing
+    Get-File 'https://github.com/bartytime4life/purchasing-manager/archive/refs/heads/main.zip' $zip
     $parent = 'C:\Purchasing Manager'
     Expand-Archive $zip $parent
     $folder = "$parent\purchasing-manager-main"
     Show-Profile 'before'
-    explorer.exe "$folder\Demo.cmd"
+    $window = Open-It "$folder\Demo.cmd"
     Check 'The sample company opens at 127.0.0.1:4321' { Wait-For { (Invoke-RestMethod 'http://127.0.0.1:4321/api/session').tour } 180 }
     Start-Sleep 10
     Save-Picture 'SingleApp-sample'
     Say-State
-    Check 'Closing its window ends it' { (Close-Window '*Demo.cmd*') -and (Wait-For { !(Test-Port 4321) } 20) }
+    Check 'Closing its window ends it' { (Close-It $window) -and (Wait-For { !(Test-Port 4321) } 20) }
     explorer.exe "$folder\Install.cmd"
     Check 'Install.cmd sets up the daily backup' { Wait-For { Get-ScheduledTask 'Central Storage Backup' -ErrorAction Stop } 400 }
     Check 'Central Storage Backup is in the folder beside it' { Test-Path "$parent\Business-Central-storage-Backup\live.py" }
     Save-Picture 'SingleApp-install'
     Start-Sleep 20
-    explorer.exe "$folder\Launch.cmd"
+    $window = Open-It "$folder\Launch.cmd"
     Check 'Launch.cmd opens the app' { Wait-For { (Invoke-RestMethod "$purchasing/api/session").setup } 60 }
     Check 'Starting it made a backup' { Wait-For { (Get-Archives).Count -and (Get-Status).result -eq 'Local backup verified' } 240 }
     Check 'The records are in its folder' { Test-Path "$folder\purchasing.sqlite" }
     Say-State
-    Check 'Closing its window ends it' { (Close-Window '*Launch.cmd*') -and (Wait-For { !(Test-Port 4320) } 20) }
+    Check 'Closing its window ends it' { (Close-It $window) -and (Wait-For { !(Test-Port 4320) } 20) }
     Check 'Everything it added can be deleted' {
         Remove-Item $folder, "$parent\Business-Central-storage-Backup", "$env:LOCALAPPDATA\CentralStorage", "$env:LOCALAPPDATA\Business Central Storage Backup" -Recurse -Force
         Get-ScheduledTask 'Central Storage Backup' | Unregister-ScheduledTask -Confirm:$false; $true }

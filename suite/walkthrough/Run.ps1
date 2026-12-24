@@ -50,11 +50,12 @@ function Show-Pictures {
     }
 }
 
-function Enter-Session {
+function Enter-Session([switch]$again) {
     Start-Process mstsc.exe -ArgumentList '/v:127.0.0.2','/w:1280','/h:900'
     # Windows doesn't use a saved password here, so answer its question.
     Start-Sleep 12
-    [Windows.Forms.SendKeys]::SendWait("$env:COMPUTERNAME\$person{TAB}$secret{ENTER}")
+    $name = if ($again) { '' } else { "$env:COMPUTERNAME\$person{TAB}" }  # It remembers the name, not the password.
+    [Windows.Forms.SendKeys]::SendWait("$name$secret{ENTER}")
     $until = (Get-Date).AddMinutes(2)
     while (!(Get-PersonSession)) {
         if ((Get-Date) -gt $until) { Save-Screen 'SignIn'; throw 'The user could not sign in.' }
@@ -111,6 +112,8 @@ Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyT
 Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' UserAuthentication 0
 [void](New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' -Force)
 Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1
+[void](New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -Force)
+Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' HideFirstRunExperience 1
 [void](New-Item 'HKCU:\Software\Microsoft\Terminal Server Client' -Force)
 Set-ItemProperty 'HKCU:\Software\Microsoft\Terminal Server Client' AuthenticationLevelOverride 0
 Get-Service TermService | Start-Service
@@ -128,7 +131,7 @@ else {
     if ($Release -eq 'latest') { Step RemoveOne 20 }
     Step UninstallFirstHalf
     Exit-Session
-    Enter-Session
+    Enter-Session -again
     Step UninstallSecondHalf
     Step ComeBack 25
 }
