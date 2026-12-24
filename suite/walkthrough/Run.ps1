@@ -119,8 +119,6 @@ Set-ItemProperty 'HKCU:\Software\Microsoft\Terminal Server Client' Authenticatio
 Get-Service TermService | Start-Service
 
 try {
-Start-Process powershell.exe '-NoProfile -Command "Get-Credential -Message Probe; Start-Sleep 9"'
-Start-Sleep 8; Save-Screen 'AskAdmin'; Get-Process CredentialUIBroker,powershell -ErrorAction SilentlyContinue | Stop-Process
 Enter-Session
 Step Before
 if ($Release -eq 'single-app') { Step SingleApp 25 }
@@ -137,6 +135,8 @@ else {
     Step UninstallSecondHalf
     Step ComeBack 25
 }
-} finally { Write-Host '::group::Pictures'; Show-Pictures; Write-Host '::endgroup::' }
+} finally {
+    Get-ChildItem "$walk\*.log" | Where-Object { !(Test-Path ($_.FullName -replace 'log$','done')) } | ForEach-Object { Write-Host "Unfinished: $($_.Name)"; Get-Content $_ -Encoding UTF8 | Write-Host }
+    Write-Host '::group::Pictures'; Show-Pictures; Write-Host '::endgroup::' }
 Write-Host "Steps that differ from the guides: $failures"
 exit [int]($failures -gt 0)

@@ -82,12 +82,13 @@ function Open-It($file) {
     [void](Wait-For { $script:opened = [Desktop]::Windows().GetEnumerator() | Where-Object { !$old.ContainsKey($_.Key) -and $_.Value -match 'cmd|powershell' } | Select-Object -First 1 -ExpandProperty Key; $script:opened } 20)
     $script:opened
 }
-function Show-Window($title) {
+function Show-It($window) {
     # Windows lets a program bring another window forward only right after a key press.
     [Desktop]::keybd_event(0x12, 0, 0, [IntPtr]::Zero); [Desktop]::keybd_event(0x12, 0, 2, [IntPtr]::Zero)
-    [void][Desktop]::SetForegroundWindow((Find-Window $title))
+    [void][Desktop]::SetForegroundWindow($window)
     Start-Sleep 1
 }
+function Show-Window($title) { Show-It (Find-Window $title) }
 function Open-Shortcut($name) { explorer.exe "$menu\$name.lnk" }
 function Test-Port($port) { [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) }
 function Get-AppPorts {
@@ -150,10 +151,9 @@ function Invoke-Backup {
     Check 'The panel closes' { Close-Window 'Central Storage Backup' }
 }
 
-function Read-Window($title) {
+function Read-Window($window) {
     # The text of a black window, as a screen reader gets it.
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-    $window = Find-Window $title
     if (!$window) { return '' }
     $has = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::IsTextPatternAvailableProperty, $true)
     $parts = [Windows.Automation.AutomationElement]::FromHandle($window).FindAll('Subtree', $has)
@@ -161,11 +161,11 @@ function Read-Window($title) {
 }
 
 function Send-Setup($folder) {
+    $before = @([Desktop]::Windows().Keys)
     if (Test-Path "$folder\BusinessSuiteSetup.exe") {
         # Releases before 24 December 2026 had a program instead of a script.
         Set-Content "$walk\setup.cmd" "@title Setup window`r`n@`"$folder\BusinessSuiteSetup.exe`""
         explorer.exe "$walk\setup.cmd"
-        $title = 'Setup window*'
     } else {
         # Mark it as a browser would, then use the right-click menu.
         Set-Content "$folder\BusinessSuiteSetup.ps1" -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3"
@@ -176,7 +176,6 @@ $file = (New-Object -ComObject Shell.Application).Namespace($folder).ParseName('
 ($file.Verbs() | Where-Object { $_.Name -replace '&' -eq 'Run with PowerShell' }).DoIt()
 Start-Sleep 30
 '@
-        $before = @([Desktop]::Windows().Keys)
         Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $walk\menu.ps1 `"$folder`""
         Check 'Run with PowerShell in the right-click menu opens something' {
             Wait-For { $script:fresh = @([Desktop]::Windows().GetEnumerator() | Where-Object { $_.Key -notin $before }); $script:fresh.Count } 60 }
@@ -194,18 +193,19 @@ Start-Sleep 30
             $yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
             Start-Sleep 5
         }
-        $title = '*powershell.exe*'
     }
-    $ended = Wait-For { (Read-Window $title) -match 'Press Enter to close' } 1200
+    $script:done = $null
+    $ended = Wait-For {
+        $script:done = [Desktop]::Windows().Keys | Where-Object { $_ -notin $before -and (Read-Window $_) -match 'Press Enter to close' } | Select-Object -First 1
+        $script:done } 420
     Check 'The installer finishes and waits for Enter' { $ended }
     Save-Picture "$Step-setup"
-    $text = Read-Window $title
+    if (!$ended) { [Desktop]::Windows().GetEnumerator() | ForEach-Object { Say "[$($_.Value)]`r`n$(Read-Window $_.Key)" }; Say-State; throw 'The installer did not finish.' }
+    $text = Read-Window $script:done
     Say $text
-    if ($ended) {
-        Show-Window $title
-        [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-        Check 'Enter closes its window' { Wait-For { !(Find-Window $title) } 20 }
-    }
+    Show-It $script:done
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    Check 'Enter closes its window' { Wait-For { ![Desktop]::Windows().ContainsKey($script:done) } 20 }
     if ($text -notmatch 'are ready') { throw 'Nothing was installed.' }
 }
 
@@ -242,14 +242,6 @@ function Step-Before {
     Say "Account control: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA)"
     Show-Profile 'before'
     Save-Picture 'Before'
-    Set-Content "$walk\ask.cmd" '@powershell.exe -NoProfile -Command "Get-Credential -Message Probe" & pause'
-    foreach ($how in "$walk\ask.cmd", "conhost.exe $walk\ask.cmd") {
-        if ($how -like 'conhost*') { Start-Process conhost.exe "cmd.exe /c $walk\ask.cmd" } else { explorer.exe $how }
-        Start-Sleep 12
-        Say "Asked with $how : $([Desktop]::Windows().Values -join ' | ')"
-        Save-Picture "Ask-$($how.Length)"
-        Get-Process CredentialUIBroker -ErrorAction SilentlyContinue | Stop-Process
-    }
 }
 
 function Step-Install {
@@ -301,10 +293,21 @@ function Step-Update {
 }
 
 function Step-OpenEverything {
+    Get-File 'https://raw.githubusercontent.com/bartytime4life/Maintenance/claude/project-thread-3j1rvq/Launch.cmd' "$root\Maintenance\Launch.cmd"  # TRIAL
+    (Get-Content "$root\Maintenance\Launch.cmd") | Set-Content "$root\Maintenance\Launch.cmd"  # TRIAL
     foreach ($link in Get-ChildItem $menu -Filter *.lnk) {
         if ($link.BaseName -in 'Purchasing Manager','Central Storage Backup','Connect the apps') { continue }
         $before = Get-AppPorts
         Open-Shortcut $link.BaseName
+        if ($link.BaseName -eq 'Maintenance') {
+            # It asks for a name and a password in its window.
+            [void](Wait-For { (Read-Window (Find-Window '*Maintenance')) -match 'User name' } 40)
+            Save-Picture 'Maintenance-asks'
+            Show-Window '*Maintenance'
+            [Windows.Forms.SendKeys]::SendWait('pat{ENTER}')
+            Start-Sleep 2
+            [Windows.Forms.SendKeys]::SendWait("$($login.password){ENTER}")
+        }
         [void](Wait-For { Get-AppPorts | Where-Object { $_ -notin $before } } 45)
         Start-Sleep 8
         $new = Get-AppPorts | Where-Object { $_ -notin $before }
