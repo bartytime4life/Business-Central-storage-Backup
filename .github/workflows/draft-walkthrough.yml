@@ -2,8 +2,6 @@
 name: Try the draft release
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-7q5jbg]
 
 concurrency:
   group: draft-walkthrough-${{ github.ref }}
@@ -41,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        release: [upgrade]
+        release: [draft, upgrade]
     runs-on: windows-2025
     permissions:
       contents: read
