@@ -137,7 +137,7 @@ elseif ($Release -eq 'draft') {
 elseif ($Release -eq 'upgrade') {
     Step Install 25
     Step OpenPurchasing
-    Step OpenEverything 20
+    Step OpenPublished 20
     Step AddOldRecords
     Step ApplyDraft 20
     Step AddNewApps 25

@@ -295,10 +295,11 @@ function Step-Update {
     Say-State
 }
 
-function Step-OpenEverything {
+function Step-OpenEverything($skip) {
     foreach ($link in Get-ChildItem $menu -Filter *.lnk) {
         if ($link.BaseName -in 'Central Storage Backup','Connect the apps') { continue }
         if ($link.BaseName -eq 'Purchasing Manager' -and (Test-Port 4320)) { continue }
+        if ($link.BaseName -eq $skip) { continue }
         $before = Get-AppPorts
         Open-Shortcut $link.BaseName
         if ($link.BaseName -eq 'Maintenance') {
@@ -455,6 +456,15 @@ function Step-InstallDraft {
     Say-State
 }
 
+function Step-OpenPublished {
+    # Up to Build 50, Maintenance asks for a password in a way that fails in Windows Terminal: "Get-Credential : Access is denied".
+    Step-OpenEverything 'Maintenance'
+    $env:CMMS_USERS = $login.login | ForEach-Object { @{ $_ = $login.password } | ConvertTo-Json -Compress }
+    Start-Process "$root\Maintenance\Launch.cmd" -WorkingDirectory "$root\Maintenance"
+    $env:CMMS_USERS = $null
+    Check 'Maintenance opens with an account from its setting' { Wait-For { Test-Port 4388 } 60 }
+}
+
 function Step-AddRecords { Use-Records add; Say-State }
 function Step-AddOldRecords {
     # Build 50 doesn't have the last three apps.
@@ -479,8 +489,11 @@ function Step-ApplyDraft {
 }
 
 function Step-AddNewApps {
+    # Setup refuses to go on while the updates are disabled.
+    Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -like 'Business Suite Updates*' | Enable-ScheduledTask | Out-Null
     Send-Setup "$walk\draft" -fromDraft
     foreach ($name in 'Payroll','Employee Portal','Product Support') { Check "$name is in the Start menu" { Test-Path "$menu\$name.lnk" } }
+    Stop-Updates
     Say-State
 }
 
