@@ -101,6 +101,34 @@ def validate_support(db):
     require(not db.execute("PRAGMA foreign_key_check").fetchone(), "Broken Product Support references")
 
 
+PORTAL_DB = "portal/portal.sqlite"
+PORTAL_FILES = "portal/files"
+PORTAL_TABLES = {"records"}
+
+
+def portal_source(home, env):
+    configured = env.get("PORTAL_HOME")
+    source = absolute(configured or home / "Business Suite Data/Portal") / "portal.sqlite"
+    if source.exists() or configured:
+        require(source.is_file(), f"Missing Employee Portal database at {source}")
+        return source
+
+
+def portal_paths(source):
+    # The database comes first: an upload that arrives in between is only an extra file.
+    paths = {PORTAL_DB: source}
+    if (source.parent / "files").is_dir():
+        paths[PORTAL_FILES] = source.parent / "files"
+    return paths
+
+
+def validate_portal(db):
+    columns = {row[1] for row in db.execute("PRAGMA table_info(records)")}
+    require({"kind", "id", "value"} <= columns, "Invalid Employee Portal schema")
+    for (value,) in db.execute("SELECT value FROM records"):
+        json.loads(value)
+
+
 def sales_home(home):
     # Earlier Sales versions put a longer name before "-sales". A folder with orders in it stays in use.
     found = [path.parent for path in (*home.glob(".*-sales/sales.sqlite"), home / ".sales/sales.sqlite")
@@ -170,6 +198,10 @@ def sources(env):
     if support:
         require(not support.is_relative_to(root), "Keep Product Support outside the shared site")
         result[SUPPORT_DB] = support
+    portal = portal_source(Path.home(), env) if env.get("PORTAL_HOME") else None
+    if portal:
+        require(not portal.is_relative_to(root), "Keep Employee Portal outside the shared site")
+        result.update(portal_paths(portal))
     for name, path in result.items():
         file = name.endswith((".sqlite", ".csv", ".json"))
         require(path.is_file() if file else path.is_dir(), f"Missing {name} at {path}")
@@ -235,6 +267,8 @@ def inspect_db(path, tables, site, mode, partial=False):
             validate_payroll(db)
         if tables == SUPPORT_TABLES:
             validate_support(db)
+        if tables == PORTAL_TABLES:
+            validate_portal(db)
         if "settings" in tables:
             pinned = db.execute("SELECT value FROM settings WHERE key='site'").fetchone()
             # Sales and Workflow record the site the first time they start with it.
@@ -274,6 +308,8 @@ def check(mapping, entries, mode, *, partial=False):
         inspect_db(locate(PAYROLL_DB), PAYROLL_TABLES, site, mode)
     if SUPPORT_DB in entries:
         inspect_db(locate(SUPPORT_DB), SUPPORT_TABLES, site, mode)
+    if PORTAL_DB in entries:
+        inspect_db(locate(PORTAL_DB), PORTAL_TABLES, site, mode)
     for name, tables in DATABASES.items():
         if partial and name not in entries:
             continue

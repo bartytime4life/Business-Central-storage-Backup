@@ -15,6 +15,7 @@ SOURCES = (
     ('Maintenance', 'maintenance', 'demo.html', 'brief.pdf', 'workspace.png'),
     ('Compliance & Safety', 'safety', 'demo.html', 'brief.pdf', 'workspace.png'),
     ('Continuing Education & Training', 'training', 'demo.html', 'brief.pdf', 'workspace.png'),
+    ('Employee Portal', 'portal', 'demo.html', 'brief.pdf', 'images/home.png'),
     ('Workflow', 'workflow', 'late-delivery.html', 'workflow-brief.pdf', 'screens/my-work.webp'),
     ('Operations', 'operations', 'bill-review.html', 'Operations-brief.pdf', 'assets/screen-finding.png'),
     ('Accounting', 'ledger', 'payment.html', 'ledger-overview.pdf', 'images/app/home.webp'),

@@ -103,6 +103,37 @@ const {chromium} = require(playwright);
       console.log('PASS Payroll two restarts, each after its form was saved');
       return;
     }
+    if (app==='Employee Portal') {
+      async function login() {
+        await edited.fill('main input[name=login]','draftuser');
+        await edited.fill('main input[name=password]','Disposable example 123!');
+        await edited.click('main form button.main');
+        await edited.locator('.rail').waitFor();
+      }
+      if (await edited.locator('[data-form=begin]').waitFor().then(()=>true,()=>false)) {
+        await edited.fill('[name=company]','Example');
+        await edited.fill('[name=person]','Draft User');
+        await login();
+      } else await login();
+      for (const letter of ['b','c']) {
+        await edited.evaluate(()=>{location.hash='s-news';});
+        await edited.click('main [data-do=new]');
+        await edited.fill('dialog [name="d.title"]','News '+letter);
+        await edited.fill('dialog [name="d.body"]','Text');
+        const before = fs.readFileSync('starts','utf8');
+        state.apps[app].version = letter.repeat(40);
+        fs.writeFileSync(control, JSON.stringify(state));
+        await edited.waitForTimeout(5000);
+        // Requests and reports are never stored as drafts, so the open form holds up the restart.
+        assert.equal(fs.readFileSync('starts','utf8'), before);
+        await edited.click('dialog form footer button.main');
+        await edited.locator('main .title').filter({hasText:'News '+letter}).waitFor();
+        await edited.locator('main input[name=login]').waitFor({timeout:18000});
+        await login();
+      }
+      console.log('PASS Employee Portal two restarts, each after its form was saved');
+      return;
+    }
     if (!sales && app !== 'Workflow') {
       // Exercise the injected client against each real server without touching a ledger,
       // running a job or needing a business account. Clear controls while locked to
