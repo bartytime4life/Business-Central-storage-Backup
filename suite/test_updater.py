@@ -102,7 +102,8 @@ class Updates(unittest.TestCase):
             z.writestr('suite-versions-v2.json', json.dumps({k: versions[k] for k in u.TRAINING}))
             z.writestr('suite-versions-v3.json', json.dumps({k: versions[k] for k in u.MAINTENANCE}))
             z.writestr('suite-versions-v4.json', json.dumps({k: versions[k] for k in u.PAYROLL}))
-            z.writestr('suite-versions-v5.json', json.dumps(versions))
+            z.writestr('suite-versions-v5.json', json.dumps({k: versions[k] for k in u.PORTAL}))
+            z.writestr('suite-versions-v6.json', json.dumps(versions))
             z.writestr('updater.py', 'pass')
             z.writestr('Open-Desk.ps1', 'test')
             z.writestr('Connect-Apps.ps1', 'test')
@@ -117,6 +118,8 @@ class Updates(unittest.TestCase):
                 z.writestr(app + '/desk.sqlite', b'fake')
                 (root / 'desk.sqlite').write_bytes(b'original')
         if legacy:
+            del state['apps']['Product Support']
+        if legacy and legacy != 'portal':
             del state['apps']['Employee Portal']
         if legacy in ('original', 'safety', 'training', 'maintenance'):
             del state['apps']['Payroll']
@@ -134,7 +137,8 @@ class Updates(unittest.TestCase):
         meta, blob = self.package()
         state = u.read(self.directory / 'installed.json')
         for manifest in ('versions.json', 'suite-versions.json', 'suite-versions-v2.json',
-                         'suite-versions-v3.json', 'suite-versions-v4.json', 'suite-versions-v5.json'):
+                         'suite-versions-v3.json', 'suite-versions-v4.json', 'suite-versions-v5.json',
+                         'suite-versions-v6.json'):
             with ZipFile(io.BytesIO(blob)) as source:
                 data = {name: source.read(name) for name in source.namelist()}
             revisions = json.loads(data[manifest])
@@ -217,13 +221,22 @@ class Updates(unittest.TestCase):
             (folder / 'Launch.cmd').write_bytes(b'start')
         (source / 'legacy.json').write_text('{}')
         (source / 'updater.py').write_text('pass')
-        (source / 'suite-versions-v5.json').write_text(json.dumps(dict.fromkeys(u.REPOS, 'a' * 40)))
+        (source / 'suite-versions-v6.json').write_text(json.dumps(dict.fromkeys(u.REPOS, 'a' * 40)))
         u.enroll(self.directory, {app: str(self.base / app) for app in (*u.REPOS, 'B.A.R.T.A')}, source)
         state.update(u.read(self.directory / 'installed.json'))
         self.assertIn('B.A.R.T.A: current', check(b'one', 2))
         self.assertIn('B.A.R.T.A: updated', check(b'two', 3))
         self.assertEqual((front / 'server.mjs').read_bytes(), b'two')
         self.assertRegex(state['apps']['B.A.R.T.A']['version'], '^[a-f0-9]{40}$')
+
+    def test_pre_support_enrollment(self):
+        meta, blob = self.package(legacy='portal')
+        with patch.object(u, 'latest', return_value=meta), patch.object(u, 'download', return_value=blob), patch.object(u, 'run'):
+            lines, failed = u.check(self.directory)
+        self.assertFalse(failed)
+        self.assertTrue(any('Product Support: run the latest installer' in line for line in lines))
+        self.assertFalse((self.base / 'Product Support/Install.cmd').exists())
+        self.assertTrue((self.base / 'Employee Portal/Install.cmd').exists())
 
     def test_pre_training_enrollment(self):
         meta, blob = self.package(legacy='safety')

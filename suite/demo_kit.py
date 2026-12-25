@@ -22,7 +22,7 @@ SOURCES = (
     ('Employee Portal', 'portal', 'demo.html', 'brief.pdf', 'images/home.png'),
     ('Central-storage-backup', 'central', 'demo.html', 'customer-brief.pdf', 'images/backups.png'),
 )
-NO_DEMO = set()  # Apps without a customer brief yet.
+NO_DEMO = {'Product Support'}  # It has its own sample, but no brief for customers yet.
 
 
 def build_kit(destination, commits, folders):
