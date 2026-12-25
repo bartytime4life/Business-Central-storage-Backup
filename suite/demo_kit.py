@@ -18,9 +18,10 @@ SOURCES = (
     ('Workflow', 'workflow', 'late-delivery.html', 'workflow-brief.pdf', 'screens/my-work.webp'),
     ('Operations', 'operations', 'bill-review.html', 'Operations-brief.pdf', 'assets/screen-finding.png'),
     ('Accounting', 'ledger', 'payment.html', 'ledger-overview.pdf', 'images/app/home.webp'),
+    ('Employee Portal', 'portal', 'demo.html', 'brief.pdf', 'images/home.png'),
     ('Central-storage-backup', 'central', 'demo.html', 'customer-brief.pdf', 'images/backups.png'),
 )
-NO_DEMO = {'Payroll', 'Employee Portal'}  # Each has its own sample, but not all three files yet.
+NO_DEMO = {'Payroll'}  # It has its own sample, but no offline page yet.
 
 
 def build_kit(destination, commits, folders):
