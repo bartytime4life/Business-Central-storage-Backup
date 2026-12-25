@@ -21,10 +21,11 @@ SOURCES = (
     ('Payroll', 'payroll', 'demo.html', 'brief.pdf', 'workspace.png'),
     ('Central-storage-backup', 'central', 'demo.html', 'customer-brief.pdf', 'images/backups.png'),
 )
+NO_DEMO = {'Employee Portal'}  # It has its own sample, but no brief for customers yet.
 
 
 def build_kit(destination, commits, folders):
-    if set(commits) != {row[0] for row in SOURCES}:
+    if set(commits) - NO_DEMO != {row[0] for row in SOURCES}:
         raise ValueError('Review the demo kit when suite membership changes')
     launcher = Path(__file__).with_name('demo-index.html').read_bytes()
     links = set(re.findall(r'(?:href|src)="([^"]+)"', launcher.decode('utf8')))
