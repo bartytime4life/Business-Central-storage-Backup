@@ -80,6 +80,9 @@ try {
     if ($app -eq 'Payroll' -and !(Select-String -LiteralPath $live -SimpleMatch 'payroll_source(' -Quiet)) {
         throw "Update Central Storage Backup at $target for Payroll support, then rerun Install.cmd."
     }
+    if ($app -eq 'Employee Portal' -and !(Select-String -LiteralPath $live -SimpleMatch 'portal_paths(' -Quiet)) {
+        throw "Update Central Storage Backup at $target for Employee Portal support, then rerun Install.cmd."
+    }
     if ($app -eq 'Product Support' -and !(Select-String -LiteralPath $live -SimpleMatch 'SUPPORT = "Product Support"' -Quiet)) {
         throw "Update Central Storage Backup at $target for Product Support, then rerun Install.cmd."
     }
