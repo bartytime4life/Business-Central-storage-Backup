@@ -23,6 +23,7 @@ from backup import TRAINING_DB, TRAINING_TABLES
 from backup import SAFETY, safety_source, validate_safety
 from backup import PAYROLL_DB, payroll_source, validate_payroll
 from backup import SUPPORT_DB, support_source, validate_support
+from backup import PORTAL_DB, PORTAL_FILES, portal_source, validate_portal
 from backup import sales_home
 from backup import DATABASES, ROOTS, absolute, digest, require, separate, inventory, check, tree
 
@@ -30,9 +31,11 @@ CORE_PROJECTS = ("Operations", "Sales", "Purchasing Manager", "Accounting",
             "Shipping & Receiving", "Workflow", "Production-demand-desk")
 TRAINING = "Continuing Education & Training"
 PAYROLL = "Payroll"
-PROJECTS = CORE_PROJECTS + ("Maintenance", "Compliance & Safety", TRAINING, PAYROLL)
+PORTAL = "Employee Portal"
+PROJECTS = CORE_PROJECTS + ("Maintenance", "Compliance & Safety", TRAINING, PAYROLL, PORTAL)
 REPO_NAMES = {TRAINING: "Continuing-Education-Training",
               "Compliance & Safety": "compliance-safety",
+              PORTAL: "Employee-portal",
               "Purchasing Manager": "purchasing-manager",
               "Shipping & Receiving": "bartytime4life-Shipping---Receiving",
               "Production-demand-desk": "production-demand-desk"}
@@ -62,8 +65,8 @@ def save(path, obj):
 
 
 def installed(folder, name):
-    # Payroll joined later. A folder of someone's own payroll papers must not be taken for the app.
-    return folder.is_dir() and (name != PAYROLL or (folder / "server.mjs").is_file())
+    # These joined later. A folder of someone's own papers must not be taken for the app.
+    return folder.is_dir() and (name not in (PAYROLL, PORTAL) or (folder / "server.mjs").is_file())
 
 
 def project_folder(base, name):
@@ -130,6 +133,13 @@ def discover(base, home, env):
         for existing in paths.values():
             separate([existing, support])
         paths[SUPPORT_DB] = support
+    # Its own daily copies sit beside the records and stay out.
+    portal = portal_source(home, env)
+    if portal:
+        for existing in paths.values():
+            separate([existing, portal.parent])
+        paths[PORTAL_DB] = portal
+        paths[PORTAL_FILES] = portal.parent / "files"
     roots = {absolute(env[k + "_DATA_ROOT"]) for k in ROOTS if env.get(k + "_DATA_ROOT")}
     require(len(roots) <= 1, "Configured site roots disagree")
     if roots:
@@ -143,6 +153,8 @@ def discover(base, home, env):
             separate([root, payroll])
         if support:
             separate([root, support])
+        if portal:
+            separate([root, portal.parent])
         paths["site"] = root
     for key, dest in (("LEDGER_DATA", "overrides/ledger"), ("WORKFLOW_SALES_CSV", "inputs/sales.csv"),
                       ("DESK_DB", "overrides/desk.sqlite"), ("PURCHASING_DB", "overrides/purchasing.sqlite"),
@@ -353,6 +365,8 @@ def validate(data, info):
         require(PAYROLL_DB in info["databases"], "Unverified Payroll database")
     if SUPPORT_DB in actual:
         require(SUPPORT_DB in info["databases"], "Unverified Product Support database")
+    if PORTAL_DB in actual:
+        require(PORTAL_DB in info["databases"], "Unverified Employee Portal database")
     if TRAINING_DB in actual:
         require(TRAINING_DB in info["databases"] and TRAINING in projects, "Unlisted training database")
     for name in info["databases"]:
@@ -368,6 +382,8 @@ def validate(data, info):
                 validate_payroll(db)
             if name == SUPPORT_DB:
                 validate_support(db)
+            if name == PORTAL_DB:
+                validate_portal(db)
             if name == TRAINING_DB:
                 tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
                 require(TRAINING_TABLES <= tables, "Invalid training schema")
