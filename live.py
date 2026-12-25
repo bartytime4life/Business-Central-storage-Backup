@@ -30,8 +30,10 @@ CORE_PROJECTS = ("Operations", "Sales", "Purchasing Manager", "Accounting",
             "Shipping & Receiving", "Workflow", "Production-demand-desk")
 TRAINING = "Continuing Education & Training"
 PAYROLL = "Payroll"
-PROJECTS = CORE_PROJECTS + ("Maintenance", "Compliance & Safety", TRAINING, PAYROLL)
-REPO_NAMES = {TRAINING: "Continuing-Education-Training",
+SUPPORT = "Product Support"
+PROJECTS = CORE_PROJECTS + ("Maintenance", "Compliance & Safety", TRAINING, PAYROLL, SUPPORT)
+REPO_NAMES = {SUPPORT: "product-line-customer-support-",
+              TRAINING: "Continuing-Education-Training",
               "Compliance & Safety": "compliance-safety",
               "Purchasing Manager": "purchasing-manager",
               "Shipping & Receiving": "bartytime4life-Shipping---Receiving",
