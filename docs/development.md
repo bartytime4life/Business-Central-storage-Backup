@@ -43,7 +43,7 @@ It can't show Windows 10 or 11 themselves, how antivirus or SmartScreen react, a
 
 ## The demo kit
 
-`suite/demo_kit.py` collects an example, a brief and a screenshot from each repository except Payroll, which has none yet. If one of those files moves, change the path there first, or no new release can be built.
+`suite/demo_kit.py` collects an example, a brief and a screenshot from each repository. If one of those files moves, change the path there first, or no new release can be built.
 
 ## The guides, pictures and wiki
 
