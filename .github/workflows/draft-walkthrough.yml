@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        release: [draft, upgrade]
+        release: [upgrade]
     runs-on: windows-2025
     permissions:
       contents: read

@@ -489,6 +489,8 @@ function Step-ApplyDraft {
 }
 
 function Step-AddNewApps {
+    # A launcher that was open during the update can go on at the wrong line of its new version and open Notepad.
+    if (Get-Process notepad -ErrorAction SilentlyContinue) { Say 'Notepad was open after the update.'; Stop-Process -Name notepad -Force }
     # Setup refuses to go on while the updates are disabled.
     Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -like 'Business Suite Updates*' | Enable-ScheduledTask | Out-Null
     Send-Setup "$walk\draft" -fromDraft
@@ -501,7 +503,12 @@ function Close-Everything {
     foreach ($name in (Get-ChildItem $menu -Filter *.lnk).BaseName) { if (Find-Window "*$name") { Say "Closing $name : $(Close-Window "*$name")" } }
     # Quit in the desk's tray menu asks a question, so stop its programs instead.
     Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'desktop-monitor\.ps1|desk-tray\.ps1|desk-open\.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    Get-NetTCPConnection -LocalPort 4387 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+    # An app that restarted itself for an update runs without a window, as docs/updates.md says.
+    Start-Sleep 3
+    foreach ($port in Get-AppPorts) {
+        Say "Stopping what runs without a window at port $port"
+        Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+    }
     Check 'Every app is closed' { Wait-For { !(Get-AppPorts) } 40 }
     if (Get-AppPorts) { Say "Still open: $(Get-AppPorts)" }
 }
